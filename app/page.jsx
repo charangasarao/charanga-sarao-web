@@ -5591,7 +5591,7 @@ const eliminarVacaciones = async (vacacionId) => {
               <h3 className="text-lg font-black text-white mb-1">{accionGestionCalendario === "gestionar" ? "Mis vacaciones" : accionGestionCalendario === "editar" ? "Editar vacaciones" : "Borrar vacaciones"}</h3>
               <p className="text-xs text-zinc-400 mb-4">Solo tú puedes modificar o eliminar tus periodos. Tu cuerda podrá consultarlos.</p>
               {accionGestionCalendario === "gestionar" && (
-                <button type="button" onClick={() => abrirModalVacaciones('')} className="w-full mb-3 rounded-xl bg-red-500/15 border border-red-500/30 p-3 text-sm font-bold text-red-300">+ Añadir vacaciones</button>
+                <button type="button" onClick={() => { setShowModalGestionVacaciones(false); abrirModalVacaciones(''); }} className="w-full mb-3 rounded-xl bg-red-500/15 border border-red-500/30 p-3 text-sm font-bold text-red-300">+ Añadir vacaciones</button>
               )}
               <div className="space-y-2">
                 {vacaciones.filter(v => String(v.usuarioId) === String(usuarioActual?.id)).length === 0 ? (
