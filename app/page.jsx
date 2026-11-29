@@ -752,7 +752,7 @@ export default function CharangaSaraoApp() {
   // ROLES Y PERMISOS
   const esAdmin = usuarioActual?.roles?.includes('admin');
 
-  const ROLES_CUERDAS_VAC = ['percusion', 'trompetas', 'saxos', 'trombones', 'tuba'];
+  const ROLES_CUERDAS_VAC = ['cuerda_percusion', 'cuerda_trompetas', 'cuerda_saxos', 'cuerda_trombones', 'cuerda_tuba'];
   const rolesCuerdaUsuario = (usuarioActual?.roles || []).filter(r => ROLES_CUERDAS_VAC.includes(r));
   const esGestorBolos = usuarioActual?.roles?.includes('bolos') || esAdmin;
   const vacacionesVisibles = vacaciones.filter(v => {
