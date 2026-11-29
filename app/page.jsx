@@ -4362,7 +4362,7 @@ const eliminarVacaciones = async (vacacionId) => {
                     }}
                     className="flex-1 sm:flex-none justify-center bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-300 font-black text-xs px-3 py-2.5 rounded-xl flex items-center gap-1 shadow transition"
                   >
-                    <CalendarDays className="w-3.5 h-3.5"/> Mis vacaciones
+                    <CalendarIcon className="w-3.5 h-3.5"/> Mis vacaciones
                   </button>
                 )}
 
