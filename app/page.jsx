@@ -755,11 +755,14 @@ export default function CharangaSaraoApp() {
   const ROLES_CUERDAS_VAC = ['percusion', 'trompetas', 'saxos', 'trombones', 'tuba'];
   const rolesCuerdaUsuario = (usuarioActual?.roles || []).filter(r => ROLES_CUERDAS_VAC.includes(r));
   const esGestorBolos = usuarioActual?.roles?.includes('bolos') || esAdmin;
-  const vacacionesVisibles = vacaciones.filter(v =>
-    esAdmin || esGestorBolos ||
-    String(v.usuarioId) === String(usuarioActual?.id) ||
-    (v.rolesCuerda || []).some(r => rolesCuerdaUsuario.includes(r))
-  );
+  const vacacionesVisibles = vacaciones.filter(v => {
+    const rolesDelPropietario = (Array.isArray(v.rolesCuerda) && v.rolesCuerda.length > 0
+      ? v.rolesCuerda
+      : (miembros.find(m => String(m.id) === String(v.usuarioId))?.roles || []))
+      .filter(r => ROLES_CUERDAS_VAC.includes(r));
+    return String(v.usuarioId) === String(usuarioActual?.id)
+      || rolesDelPropietario.some(r => rolesCuerdaUsuario.includes(r));
+  });
   const tieneRolConductor = usuarioActual?.roles?.includes('conductor');
   const esConductor = tieneRolConductor || esAdmin;
   const esTesorero = usuarioActual?.roles?.includes('tesorero') || esAdmin;
@@ -2110,6 +2113,7 @@ export default function CharangaSaraoApp() {
   };
 
   const abrirModalVacaciones = (fechaStr) => {
+    setVacacionEditandoId(null);
     setFechaInicioVacaciones(fechaStr || '');
     setFechaFinVacaciones(fechaStr || '');
     setShowModalVacaciones(true);
@@ -2140,12 +2144,15 @@ export default function CharangaSaraoApp() {
     setShowModalBolo(true);
   };
 
-const enviarNotificacionACuerda = async ({ titulo, mensaje, rolesCuerda }) => {
+const enviarNotificacionACuerda = async ({ titulo, mensaje, rolesCuerda, excluirUsuarioId }) => {
     const rolesObjetivo = [...new Set((rolesCuerda || []).filter(Boolean))];
     if (rolesObjetivo.length === 0) return;
 
     const destinatarios = miembros
-      .filter(miembro => (miembro.roles || []).some(rol => rolesObjetivo.includes(rol)))
+      .filter(miembro =>
+        String(miembro.id) !== String(excluirUsuarioId)
+        && (miembro.roles || []).some(rol => rolesObjetivo.includes(rol))
+      )
       .map(miembro => String(miembro.id))
       .filter(Boolean);
 
@@ -2194,7 +2201,7 @@ const enviarNotificacionACuerda = async ({ titulo, mensaje, rolesCuerda }) => {
 
 const abrirGestionCalendario = (accion) => {
     setAccionGestionCalendario(accion);
-    const vacacionesGestionables = vacaciones.filter(v => esAdmin || String(v.usuarioId) === String(usuarioActual?.id));
+    const vacacionesGestionables = vacaciones.filter(v => String(v.usuarioId) === String(usuarioActual?.id));
     const hayBolos = bolos.length > 0;
     const hayVacaciones = vacacionesGestionables.length > 0;
     if (hayBolos && hayVacaciones) { setShowModalSelectorGestion(true); return; }
@@ -2209,6 +2216,7 @@ const abrirGestionCalendario = (accion) => {
   };
 
   const abrirEdicionVacaciones = (vacacion) => {
+    if (!vacacion || String(vacacion.usuarioId) !== String(usuarioActual?.id)) return;
     setVacacionEditandoId(vacacion.id);
     setFechaInicioVacaciones(vacacion.fechaInicio);
     setFechaFinVacaciones(vacacion.fechaFin);
@@ -2224,7 +2232,11 @@ const guardarVacaciones = async (e) => {
       return;
     }
     const vacacionOriginal = vacaciones.find(v => v.id === vacacionEditandoId);
-    const propietarioId = vacacionOriginal?.usuarioId || usuarioActual.id;
+    if (vacacionEditandoId && (!vacacionOriginal || String(vacacionOriginal.usuarioId) !== String(usuarioActual.id))) {
+      alert('Solo puedes editar tus propias vacaciones.');
+      return;
+    }
+    const propietarioId = usuarioActual.id;
     const haySolapamiento = vacaciones.some(v => v.id !== vacacionEditandoId && String(v.usuarioId) === String(propietarioId)
       && fechaInicioVacaciones <= v.fechaFin && fechaFinVacaciones >= v.fechaInicio);
     if (haySolapamiento) {
@@ -2235,7 +2247,7 @@ const guardarVacaciones = async (e) => {
       id: vacacionEditandoId || `vac-${usuarioActual.id}-${Date.now()}`,
       usuarioId: vacacionOriginal?.usuarioId || usuarioActual.id,
       nombre: vacacionOriginal?.nombre || usuarioActual.nombre,
-      rolesCuerda: vacacionOriginal?.rolesCuerda || rolesCuerdaUsuario,
+      rolesCuerda: rolesCuerdaUsuario,
       fechaInicio: fechaInicioVacaciones,
       fechaFin: fechaFinVacaciones,
       creadaEn: vacacionOriginal?.creadaEn || new Date().toISOString()
@@ -2252,7 +2264,8 @@ const guardarVacaciones = async (e) => {
         await enviarNotificacionACuerda({
           titulo: 'Nuevas vacaciones en tu cuerda',
           mensaje: `${usuarioActual.nombre} ha añadido vacaciones del ${fechaInicioVacaciones} al ${fechaFinVacaciones}.`,
-          rolesCuerda: rolesCuerdaUsuario
+          rolesCuerda: rolesCuerdaUsuario,
+          excluirUsuarioId: usuarioActual.id
         });
       }
       setVacacionEditandoId(null);
@@ -2264,7 +2277,7 @@ const guardarVacaciones = async (e) => {
 
 const eliminarVacaciones = async (vacacionId) => {
     const vacacion = vacaciones.find(v => v.id === vacacionId);
-    if (!vacacion || (String(vacacion.usuarioId) !== String(usuarioActual?.id) && !esAdmin)) return;
+    if (!vacacion || String(vacacion.usuarioId) !== String(usuarioActual?.id)) return;
     const nuevasVacaciones = vacaciones.filter(v => v.id !== vacacionId);
     try {
       await setDoc(doc(db, 'charanga', 'datos_generales'), { vacaciones: nuevasVacaciones }, { merge: true });
@@ -4341,6 +4354,18 @@ const eliminarVacaciones = async (vacacionId) => {
                   </div>
                 </div>
 
+                {usuarioActual?.id && (
+                  <button
+                    onClick={() => {
+                      setAccionGestionCalendario('gestionar');
+                      setShowModalGestionVacaciones(true);
+                    }}
+                    className="flex-1 sm:flex-none justify-center bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-300 font-black text-xs px-3 py-2.5 rounded-xl flex items-center gap-1 shadow transition"
+                  >
+                    <CalendarDays className="w-3.5 h-3.5"/> Mis vacaciones
+                  </button>
+                )}
+
                 {esGestorBolos && (
                   <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap w-full sm:w-auto">
                     <button 
@@ -5560,23 +5585,27 @@ const eliminarVacaciones = async (vacacionId) => {
         )}
 
         {/* GESTIÓN DE VACACIONES */}
-        {showModalGestionVacaciones && esGestorBolos && (
+        {showModalGestionVacaciones && usuarioActual?.id && (
           <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-[65]">
             <div className="bg-zinc-900 border border-red-500/40 rounded-3xl p-5 sm:p-6 max-w-md w-full shadow-2xl max-h-[85vh] overflow-y-auto">
-              <h3 className="text-lg font-black text-white mb-1">{accionGestionCalendario === "editar" ? "Editar vacaciones" : "Borrar vacaciones"}</h3>
-              <p className="text-xs text-zinc-400 mb-4">Selecciona el periodo que quieres {accionGestionCalendario === "editar" ? "modificar" : "eliminar"}.</p>
+              <h3 className="text-lg font-black text-white mb-1">{accionGestionCalendario === "gestionar" ? "Mis vacaciones" : accionGestionCalendario === "editar" ? "Editar vacaciones" : "Borrar vacaciones"}</h3>
+              <p className="text-xs text-zinc-400 mb-4">Solo tú puedes modificar o eliminar tus periodos. Tu cuerda podrá consultarlos.</p>
+              {accionGestionCalendario === "gestionar" && (
+                <button type="button" onClick={() => abrirModalVacaciones('')} className="w-full mb-3 rounded-xl bg-red-500/15 border border-red-500/30 p-3 text-sm font-bold text-red-300">+ Añadir vacaciones</button>
+              )}
               <div className="space-y-2">
-                {vacaciones.filter(v => esAdmin || String(v.usuarioId) === String(usuarioActual?.id)).length === 0 ? (
-                  <p className="text-xs text-zinc-500 text-center py-4">No hay vacaciones que puedas gestionar.</p>
-                ) : vacaciones.filter(v => esAdmin || String(v.usuarioId) === String(usuarioActual?.id)).map(v => (
+                {vacaciones.filter(v => String(v.usuarioId) === String(usuarioActual?.id)).length === 0 ? (
+                  <p className="text-xs text-zinc-500 text-center py-4">Todavía no tienes vacaciones registradas.</p>
+                ) : vacaciones.filter(v => String(v.usuarioId) === String(usuarioActual?.id)).map(v => (
                   <div key={v.id} className="p-3 bg-zinc-950 rounded-2xl border border-zinc-800 flex items-center justify-between gap-3 text-xs">
                     <div className="min-w-0">
                       <p className="font-bold text-white">{v.nombre || "Músico"}</p>
                       <p className="text-zinc-400">{v.fechaInicio} — {v.fechaFin}</p>
                     </div>
-                    {accionGestionCalendario === "editar" ? (
+                    {accionGestionCalendario !== "borrar" && (
                       <button type="button" onClick={() => abrirEdicionVacaciones(v)} className="shrink-0 rounded-xl bg-amber-500/20 px-3 py-2 font-bold text-amber-300">Editar</button>
-                    ) : (
+                    )}
+                    {accionGestionCalendario !== "editar" && (
                       <button type="button" onClick={() => eliminarVacaciones(v.id)} className="shrink-0 rounded-xl bg-red-500/20 px-3 py-2 font-bold text-red-300">Borrar</button>
                     )}
                   </div>
@@ -6082,7 +6111,7 @@ const eliminarVacaciones = async (vacacionId) => {
           <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-[70]">
             <div className="bg-zinc-900 border border-red-500/40 rounded-3xl p-5 sm:p-6 max-w-md w-full shadow-2xl">
               <h3 className="text-lg font-black text-white mb-1">{vacacionEditandoId ? "Editar vacaciones" : "Añadir vacaciones"}</h3>
-              <p className="text-xs text-zinc-400 mb-4">Se mostrarán en rojo en el calendario para ti, tu cuerda y los responsables.</p>
+              <p className="text-xs text-zinc-400 mb-4">Se mostrarán en rojo únicamente para ti y los músicos de tu cuerda.</p>
               <form onSubmit={guardarVacaciones} className="space-y-3">
                 <label className="block text-xs text-zinc-300 font-bold">Desde
                   <input type="date" required value={fechaInicioVacaciones} onChange={e => setFechaInicioVacaciones(e.target.value)} className="mt-1 w-full rounded-xl bg-zinc-800 border border-zinc-700 p-3 text-white"/>
