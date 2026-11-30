@@ -4460,6 +4460,41 @@ export default function CharangaSaraoApp() {
                         <p className="text-xs text-zinc-400 border-t border-amber-500/20 pt-3">
                           Este bolo aún está pendiente de aceptación. Ya puedes indicar tu disponibilidad; tu respuesta se conservará si el bolo se confirma. Cuando pase a verde, se habilitarán también la gestión de coches y el vestuario.
                         </p>
+
+                        {(esAdmin || String(boloActual.organizadorId ?? boloActual.creadoPorId ?? '') === String(usuarioActual.id)) && !esPerfilExtra && (() => {
+                          const desconvocadosPresupuesto = (boloActual.desconvocados || []).map(String);
+                          const pendientesPresupuesto = miembros.filter(m =>
+                            !['puedo', 'tal_vez', 'no'].includes(m.disponibilidadBolos?.[boloActual.id]?.estado) &&
+                            !desconvocadosPresupuesto.includes(String(m.id))
+                          );
+                          return (
+                            <section className="rounded-2xl border border-amber-400/30 bg-black/20 p-4 space-y-3">
+                              <div className="flex items-center justify-between gap-3 flex-wrap">
+                                <div>
+                                  <h4 className="font-black text-amber-300 text-xs uppercase tracking-wider">⏳ Pendientes de votar</h4>
+                                  <p className="mt-1 text-[10px] text-zinc-400">Músicos que todavía no han indicado su disponibilidad para este presupuesto.</p>
+                                </div>
+                                <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-black text-amber-200">
+                                  {pendientesPresupuesto.length} pendientes
+                                </span>
+                              </div>
+                              {pendientesPresupuesto.length > 0 ? (
+                                <div className="flex flex-wrap gap-2">
+                                  {pendientesPresupuesto.map(m => (
+                                    <span key={m.id} className="rounded-lg border border-amber-400/20 bg-black/30 px-3 py-2 text-xs font-semibold text-zinc-200">
+                                      {m.nombre}
+                                      {m.cuerda && <span className="ml-1.5 text-[10px] text-zinc-500">· {m.cuerda}</span>}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : (
+                                <p className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-3 py-3 text-xs font-bold text-emerald-300">
+                                  ¡Toda la plantilla ha votado!
+                                </p>
+                              )}
+                            </section>
+                          );
+                        })()}
                       </div>
                     );
                   }
