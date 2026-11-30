@@ -3152,10 +3152,13 @@ export default function CharangaSaraoApp() {
                           </div>
                         )}
 
-                        {esAdmin && (() => {
-                          const respuestasMiembros = miembros
+                        {(esAdmin || String(b.organizadorId ?? b.creadoPorId ?? '') === String(usuarioActual.id)) && !esPerfilExtra && (() => {
+                          const idsDesconvocados = (b.desconvocados || []).map(String);
+                          const plantilla = miembros.filter(m => !idsDesconvocados.includes(String(m.id)));
+                          const respuestasMiembros = plantilla
                             .map(m => ({ ...m, respuesta: m.disponibilidadBolos?.[b.id]?.estado }))
                             .filter(m => ['puedo', 'tal_vez', 'no'].includes(m.respuesta));
+                          const pendientesMiembros = plantilla.filter(m => !['puedo', 'tal_vez', 'no'].includes(m.disponibilidadBolos?.[b.id]?.estado));
                           const respuestas = respuestasMiembros.map(m => m.respuesta);
                           const puedo = respuestas.filter(estado => estado === 'puedo').length;
                           const talVez = respuestas.filter(estado => estado === 'tal_vez').length;
@@ -3168,7 +3171,7 @@ export default function CharangaSaraoApp() {
                                 <span className="text-emerald-300">Puedo: {puedo}</span>
                                 <span className="text-amber-300">Tal vez: {talVez}</span>
                                 <span className="text-rose-300">No puedo: {noPuedo}</span>
-                                <span className="text-zinc-400">Sin responder: {Math.max(0, miembros.length - respuestas.length)}</span>
+                                <span className="text-zinc-400">Sin responder: {pendientesMiembros.length}</span>
                               </div>
                               <div className="mt-3 grid gap-2 text-[11px]">
                                 {[
@@ -3185,6 +3188,14 @@ export default function CharangaSaraoApp() {
                                     </p>
                                   </div>
                                 ))}
+                                <div>
+                                  <p className="font-black text-zinc-400">Sin responder</p>
+                                  <p className="text-zinc-300">
+                                    {pendientesMiembros.length
+                                      ? pendientesMiembros.map(m => m.nombre).join(' · ')
+                                      : 'Toda la plantilla ha respondido'}
+                                  </p>
+                                </div>
                               </div>
                             </div>
                           );
