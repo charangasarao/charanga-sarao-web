@@ -4518,6 +4518,24 @@ export default function CharangaSaraoApp() {
                           <button onClick={() => setDisponibilidadBolo(boloActual.id, 'tal_vez')} className="flex-1 sm:flex-none px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-black font-black rounded-xl text-xs cursor-pointer transition">🟡 Tal vez</button>
                           <button onClick={() => setDisponibilidadBolo(boloActual.id, 'no')} className="flex-1 sm:flex-none px-4 py-2.5 bg-rose-500 hover:bg-rose-400 text-white font-black rounded-xl text-xs cursor-pointer transition">🔴 No puedo</button>
                         </div>
+                        {(esAdmin || String(boloActual.organizadorId ?? boloActual.creadoPorId ?? '') === String(usuarioActual.id)) && !esPerfilExtra && (
+                          <section className="rounded-2xl border border-amber-400/30 bg-amber-400/[0.06] p-4 text-left space-y-3">
+                            <div className="flex items-center justify-between gap-3">
+                              <h4 className="font-black text-amber-300 text-xs uppercase tracking-wider">⏳ Pendientes de votar</h4>
+                              <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-black text-amber-200">
+                                {miembros.filter(m => !['puedo', 'tal_vez', 'no'].includes(m.disponibilidadBolos?.[boloActual.id]?.estado) && !(boloActual.desconvocados || []).map(String).includes(String(m.id))).length}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              {miembros.filter(m => !['puedo', 'tal_vez', 'no'].includes(m.disponibilidadBolos?.[boloActual.id]?.estado) && !(boloActual.desconvocados || []).map(String).includes(String(m.id))).map(m => (
+                                <span key={m.id} className="rounded-lg border border-amber-400/20 bg-black/30 px-3 py-2 text-xs font-semibold text-zinc-200">
+                                  {m.nombre}
+                                  {m.cuerda && <span className="ml-1.5 text-[10px] text-zinc-500">· {m.cuerda}</span>}
+                                </span>
+                              ))}
+                            </div>
+                          </section>
+                        )}
                       </div>
                     );
                   }
@@ -4551,8 +4569,7 @@ export default function CharangaSaraoApp() {
                   );
                   const puedeVerPendientes = Boolean(
                     esAdmin || (
-                      boloActual.organizadorId != null &&
-                      String(boloActual.organizadorId) === String(usuarioActual.id)
+                      String(boloActual.organizadorId ?? boloActual.creadoPorId ?? '') === String(usuarioActual.id)
                     )
                   );
                   const musicosExtras = boloActual.musicosExtras || [];
@@ -5689,6 +5706,8 @@ export default function CharangaSaraoApp() {
                   estadoBolo: tipoCreacionEvento,
                   organizadorId: usuarioActual.id,
                   organizadorNombre: usuarioActual.nombre,
+                  creadoPorId: usuarioActual.id,
+                  creadoPor: usuarioActual.nombre,
                   cochesAsignados: [],
                   musicosExtras: []
                 };
