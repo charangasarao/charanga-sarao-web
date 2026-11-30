@@ -4544,6 +4544,17 @@ export default function CharangaSaraoApp() {
                     !idsDesconvocados.includes(String(m.id)) &&
                     !idsBajaUrgencia.includes(String(m.id))
                   );
+                  const estadosRespondidos = new Set(['puedo', 'tal_vez', 'no']);
+                  const pendientesDeVotar = miembros.filter(m =>
+                    !estadosRespondidos.has(m.disponibilidadBolos?.[boloActual.id]?.estado) &&
+                    !idsDesconvocados.includes(String(m.id))
+                  );
+                  const puedeVerPendientes = Boolean(
+                    esAdmin || (
+                      boloActual.organizadorId != null &&
+                      String(boloActual.organizadorId) === String(usuarioActual.id)
+                    )
+                  );
                   const musicosExtras = boloActual.musicosExtras || [];
                   const vestuarioActual = OPCIONES_VESTUARIO.find(v => v.id === boloActual.vestuario) || OPCIONES_VESTUARIO[0];
 
@@ -4914,6 +4925,38 @@ export default function CharangaSaraoApp() {
                             ))}
                           </div>
                         </div>
+                      )}
+
+                      {puedeVerPendientes && !esPerfilExtra && boloActual.estadoBolo !== 'presupuestado' && (
+                        <section className="rounded-2xl border border-amber-400/30 bg-amber-400/[0.06] p-4 space-y-3">
+                          <div className="flex items-center justify-between gap-3 flex-wrap">
+                            <div>
+                              <h4 className="font-black text-amber-300 text-xs uppercase tracking-wider">
+                                ⏳ Pendientes de votar
+                              </h4>
+                              <p className="mt-1 text-[10px] text-zinc-400">
+                                Se actualiza automáticamente cuando un músico responde.
+                              </p>
+                            </div>
+                            <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-black text-amber-200">
+                              {pendientesDeVotar.length} pendientes
+                            </span>
+                          </div>
+                          {pendientesDeVotar.length > 0 ? (
+                            <div className="flex flex-wrap gap-2">
+                              {pendientesDeVotar.map(m => (
+                                <span key={m.id} className="rounded-lg border border-amber-400/20 bg-black/30 px-3 py-2 text-xs font-semibold text-zinc-200">
+                                  {m.nombre}
+                                  {m.cuerda && <span className="ml-1.5 text-[10px] text-zinc-500">· {m.cuerda}</span>}
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-3 py-3 text-xs font-bold text-emerald-300">
+                              ¡Toda la plantilla ha votado!
+                            </p>
+                          )}
+                        </section>
                       )}
 
                       {/* PARTICIPANTES: CONFIRMADOS */}
@@ -5644,6 +5687,8 @@ export default function CharangaSaraoApp() {
                   conFactura: esEns ? false : nuevoConFacturaBolo,
                   vestuario: 'Por definir',
                   estadoBolo: tipoCreacionEvento,
+                  organizadorId: usuarioActual.id,
+                  organizadorNombre: usuarioActual.nombre,
                   cochesAsignados: [],
                   musicosExtras: []
                 };
