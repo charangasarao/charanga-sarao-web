@@ -551,12 +551,9 @@ export default function CharangaSaraoApp() {
     setCargandoNotificacionesAdmin(true);
     setErrorNotificacionesAdmin('');
     try {
-      const [tokensSnapshot, suscripcionesSnapshot] = await Promise.all([
-        getDocs(collection(db, 'tokens_notificaciones')),
-        getDocs(collection(db, 'push_subscriptions'))
-      ]);
+      const tokensSnapshot = await getDocs(collection(db, 'tokens_notificaciones'));
       const porUsuario = new Map();
-      [...tokensSnapshot.docs, ...suscripcionesSnapshot.docs].forEach(docSnap => {
+      tokensSnapshot.docs.forEach(docSnap => {
         const data = docSnap.data() || {};
         const userId = String(data.userId ?? '');
         if (!userId) return;
@@ -3899,7 +3896,7 @@ const eliminarVacaciones = async (vacacionId) => {
                       {estadoNotificacionesAdmin.map(m => <div key={m.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800/80 bg-black/30 px-4 py-3 last:border-b-0"><div className="min-w-0"><p className="text-sm font-bold text-white">{m.nombre}</p><p className="mt-0.5 text-[10px] text-zinc-500">{m.cuerda}{m.dispositivos > 0 ? ` · ${m.dispositivos} registro(s) de dispositivo` : ''}</p></div><span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-black uppercase ${m.dispositivos > 0 ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : 'border-rose-500/30 bg-rose-500/10 text-rose-300'}`}><span className={`h-1.5 w-1.5 rounded-full ${m.dispositivos > 0 ? 'bg-emerald-400' : 'bg-rose-400'}`}/>{m.dispositivos > 0 ? 'Activadas' : 'No activadas'}</span></div>)}
                     </div>
                   )}
-                  <p className="text-[10px] leading-relaxed text-zinc-500">El estado se calcula a partir de los registros activos de Firebase Cloud Messaging y Web Push. Si alguien ha aceptado las notificaciones pero su dispositivo aún no se ha registrado, aparecerá como no activado.</p>
+                  <p className="text-[10px] leading-relaxed text-zinc-500">El estado se calcula a partir de los dispositivos registrados en Firebase Cloud Messaging. Si alguien ha aceptado las notificaciones pero su dispositivo aún no se ha registrado, aparecerá como no activado.</p>
                 </section>
               )}
             </div>
