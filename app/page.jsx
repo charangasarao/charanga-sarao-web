@@ -4371,8 +4371,8 @@ const eliminarVacaciones = async (vacacionId) => {
                 </button>
               </div>
               <div className="relative mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <div className="rounded-2xl border border-emerald-400/20 bg-black/30 p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-zinc-500">Activadas</p><p className="mt-1 text-2xl font-black text-emerald-300">{miembros.filter(m => usuariosConPushActivo.includes(String(m.id ?? m.nombre))).length}</p></div>
-                <div className="rounded-2xl border border-rose-400/20 bg-black/30 p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-zinc-500">No activadas</p><p className="mt-1 text-2xl font-black text-rose-300">{miembros.filter(m => !usuariosConPushActivo.includes(String(m.id ?? m.nombre))).length}</p></div>
+                <div className="rounded-2xl border border-emerald-400/20 bg-black/30 p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-zinc-500">Activadas</p><p className="mt-1 text-2xl font-black text-emerald-300">{miembros.filter(m => !m.roles?.includes('extra') && usuariosConPushActivo.includes(String(m.id ?? m.nombre))).length}</p></div>
+                <div className="rounded-2xl border border-rose-400/20 bg-black/30 p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-zinc-500">No activadas</p><p className="mt-1 text-2xl font-black text-rose-300">{miembros.filter(m => !m.roles?.includes('extra') && !usuariosConPushActivo.includes(String(m.id ?? m.nombre))).length}</p></div>
                 <div className="col-span-2 rounded-2xl border border-white/10 bg-black/30 p-3 sm:col-span-1"><p className="text-[9px] font-bold uppercase tracking-wider text-zinc-500">Última consulta</p><p className="mt-1 text-xs font-bold text-white">{actualizadoEstadoNotificaciones ? new Date(actualizadoEstadoNotificaciones).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) : 'Pendiente'}</p></div>
               </div>
             </div>
@@ -4380,7 +4380,7 @@ const eliminarVacaciones = async (vacacionId) => {
               <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-8 text-center text-xs text-zinc-400">Consultando dispositivos registrados…</div>
             ) : (
               <div className="overflow-hidden rounded-3xl border border-zinc-800 bg-zinc-900/70">
-                <div className="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3"><h3 className="text-sm font-black text-white">Estado por músico</h3><span className="text-[10px] text-zinc-500">{miembros.length} personas</span></div>
+                <div className="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3"><h3 className="text-sm font-black text-white">Estado por músico</h3><span className="text-[10px] text-zinc-500">{miembros.filter(m => !m.roles?.includes('extra')).length} músicos</span></div>
                 <div className="divide-y divide-zinc-800/80">
                   {miembros.filter(m => !m.roles?.includes('extra')).slice().sort((a, b) => String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es')).map(m => {
                     const activo = usuariosConPushActivo.includes(String(m.id ?? m.nombre));
@@ -6888,7 +6888,7 @@ const eliminarVacaciones = async (vacacionId) => {
               <div className="flex items-start justify-between gap-3 mb-4">
                 <div>
                   <p className={`text-[10px] font-black uppercase tracking-wider ${boloActual.estadoBolo === 'ensayo' ? 'text-cyan-400' : 'text-amber-400'}`}>
-                    {boloActual.estadoBolo === 'ensayo' ? 'Asistencia al ensayo' : 'Confirma tu asistencia'}
+                    {boloActual.estadoBolo === 'ensayo' ? 'Asistencia al ensayo' : (usuarioActual.disponibilidadBolos?.[boloActual.id]?.estado ? 'Modifica tu disponibilidad' : 'Confirma tu asistencia')}
                   </p>
                   <h3 className="text-2xl font-black text-white mt-1">{boloActual.lugar}</h3>
                   <p className="text-xs text-zinc-400 mt-1">{boloActual.fecha} · {boloActual.horaInicio || 'Hora por definir'}</p>
@@ -6916,7 +6916,10 @@ const eliminarVacaciones = async (vacacionId) => {
                 </div>
               )}
 
-              <p className="text-xs text-zinc-400 mb-3">Indica tu disponibilidad para este evento:</p>
+              {usuarioActual.disponibilidadBolos?.[boloActual.id]?.estado && (
+                <p className="mb-3 rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-xs text-zinc-300">Tu respuesta actual: <strong className="text-white">{{ puedo: 'Puedo', tal_vez: 'Tal vez', no: 'No puedo' }[usuarioActual.disponibilidadBolos[boloActual.id].estado] || 'Sin respuesta'}</strong></p>
+              )}
+              <p className="text-xs text-zinc-400 mb-3">Selecciona tu nueva disponibilidad para este evento:</p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <button
                   type="button"
