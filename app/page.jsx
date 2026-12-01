@@ -577,9 +577,22 @@ export default function CharangaSaraoApp() {
   const abrirNotificacion = async notificacion => {
     if (!notificacion.leida) await marcarNotificacionLeida(notificacion, true);
     setNotificacionesAbiertas(false);
-    if (notificacion.boloId) seleccionarBolo(notificacion.boloId);
-    else if (notificacion.destino === 'calendario') seleccionarPestanaInferior('bolos');
-    else seleccionarPestanaInferior(notificacion.destino || 'bolos');
+    if (notificacion.boloId) {
+      seleccionarBolo(notificacion.boloId);
+    } else if (notificacion.destino === 'calendario') {
+      const fechaDestino = String(notificacion.fechaInicio || notificacion.fechaFin || '');
+      const coincidenciaFecha = fechaDestino.match(/^(\\d{4})-(\\d{2})-/);
+      if (coincidenciaFecha) {
+        const anio = Number(coincidenciaFecha[1]);
+        const mes = Number(coincidenciaFecha[2]) - 1;
+        const indiceMes = MESES_PERMITIDOS.findIndex(item => item.anio === anio && item.mes === mes);
+        if (indiceMes !== -1) setMesIndexActivo(indiceMes);
+      }
+      setBoloSeleccionadoId(null);
+      seleccionarPestanaInferior('bolos');
+    } else {
+      seleccionarPestanaInferior(notificacion.destino || 'bolos');
+    }
   };
 
   const enviarNotificacionAUsuarios = async ({ titulo, mensaje }) => {
