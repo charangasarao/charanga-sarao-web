@@ -21,6 +21,14 @@ const CONFIG_CUERDAS = {
   'Percusión': { label: 'Percusión', color: 'text-fuchsia-400', bg: 'bg-fuchsia-500/10', border: 'border-fuchsia-500/30', dot: '#e879f9' }
 };
 
+const ROLES_CUERDA = [
+  { id: 'cuerda_percusion', label: 'Percusión', cuerda: 'Percusión' },
+  { id: 'cuerda_trompetas', label: 'Trompetas', cuerda: 'Trompetas' },
+  { id: 'cuerda_saxos', label: 'Saxos', cuerda: 'Saxos' },
+  { id: 'cuerda_trombones', label: 'Trombones', cuerda: 'Trombones' },
+  { id: 'cuerda_tuba', label: 'Tuba', cuerda: 'Tuba' }
+];
+
 const CANCIONES = [
   {
     titulo: 'Terriblemente cruel',
@@ -286,6 +294,8 @@ export default function CharangaSaraoApp() {
   const [nuevaTareaBolo, setNuevaTareaBolo] = useState('');
   const [responsableTareaBolo, setResponsableTareaBolo] = useState('');
   const [boloDisponibilidadAbiertoId, setBoloDisponibilidadAbiertoId] = useState(null);
+  const [mostrarEncuestaDisponibilidad, setMostrarEncuestaDisponibilidad] = useState(false);
+  const [encuestaEvaluadaUsuarioId, setEncuestaEvaluadaUsuarioId] = useState(null);
   const [mesIndexActivo, setMesIndexActivo] = useState(0);
   const [calendarZoom, setCalendarZoom] = useState(1);
   const calendarPinchRef = React.useRef(null);
@@ -309,6 +319,18 @@ export default function CharangaSaraoApp() {
     }, null)?.id || null;
   };
 
+
+  // Vacaciones personales
+  const [vacaciones, setVacaciones] = useState([]);
+  const [showModalVacaciones, setShowModalVacaciones] = useState(false);
+  const [fechaInicioVacaciones, setFechaInicioVacaciones] = useState('');
+  const [fechaFinVacaciones, setFechaFinVacaciones] = useState('');
+  const [showModalAccionesFecha, setShowModalAccionesFecha] = useState(false);
+  const [fechaAccionesSeleccionada, setFechaAccionesSeleccionada] = useState('');
+  const [showModalSelectorGestion, setShowModalSelectorGestion] = useState(false);
+  const [accionGestionCalendario, setAccionGestionCalendario] = useState('editar');
+  const [showModalGestionVacaciones, setShowModalGestionVacaciones] = useState(false);
+  const [vacacionEditandoId, setVacacionEditandoId] = useState(null);
 
   // Modales Bolos (Añadir, Editar, Eliminar)
   const [showModalBolo, setShowModalBolo] = useState(false);
@@ -417,6 +439,7 @@ export default function CharangaSaraoApp() {
     const unsubscribe = onSnapshot(docRef, (docSnap) => {
       if (docSnap.exists()) {
         const data = docSnap.data();
+        setVacaciones(Array.isArray(data.vacaciones) ? data.vacaciones : []);
         setMiembros(data.miembros || []);
         if (data.bolos) setBolos(data.bolos);
         if (data.movimientosBote) setMovimientosBote(data.movimientosBote);
@@ -519,7 +542,7 @@ export default function CharangaSaraoApp() {
     }
   };
 
-  const guardarNotificacionesBandeja = async ({ titulo, mensaje, tipo = 'general', destinatarios = null, destino = 'bolos', boloId = null }) => {
+  const guardarNotificacionesBandeja = async ({ titulo, mensaje, tipo = 'general', destinatarios = null, destino = 'bolos', boloId = null, fechaInicio = null, fechaFin = null }) => {
     const receptores = destinatarios || miembros.map(m => m.id).filter(Boolean);
     if (!receptores.length) return;
     const creadaEn = new Date().toISOString();
@@ -527,7 +550,7 @@ export default function CharangaSaraoApp() {
       await Promise.all(receptores.map(async receptorId => {
         const notificacionId = `notif-${receptorId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
         await setDoc(doc(db, 'notificaciones', notificacionId), {
-          receptorId: String(receptorId), titulo, mensaje, tipo, destino, boloId: boloId ?? null,
+          receptorId: String(receptorId), titulo, mensaje, tipo, destino, boloId: boloId ?? null, fechaInicio, fechaFin,
           creadaEn, leida: false
         });
       }));
@@ -555,6 +578,7 @@ export default function CharangaSaraoApp() {
     if (!notificacion.leida) await marcarNotificacionLeida(notificacion, true);
     setNotificacionesAbiertas(false);
     if (notificacion.boloId) seleccionarBolo(notificacion.boloId);
+    else if (notificacion.destino === 'calendario') seleccionarPestanaInferior('bolos');
     else seleccionarPestanaInferior(notificacion.destino || 'bolos');
   };
 
@@ -728,11 +752,30 @@ export default function CharangaSaraoApp() {
 
   // ROLES Y PERMISOS
   const esAdmin = usuarioActual?.roles?.includes('admin');
+
+  const ROLES_CUERDAS_VAC = ['cuerda_percusion', 'cuerda_trompetas', 'cuerda_saxos', 'cuerda_trombones', 'cuerda_tuba'];
+  const rolesCuerdaUsuario = (usuarioActual?.roles || []).filter(r => ROLES_CUERDAS_VAC.includes(r));
   const esGestorBolos = usuarioActual?.roles?.includes('bolos') || esAdmin;
+  const vacacionesVisibles = vacaciones.filter(v => {
+    const rolesDelPropietario = (Array.isArray(v.rolesCuerda) && v.rolesCuerda.length > 0
+      ? v.rolesCuerda
+      : (miembros.find(m => String(m.id) === String(v.usuarioId))?.roles || []))
+      .filter(r => ROLES_CUERDAS_VAC.includes(r));
+    return String(v.usuarioId) === String(usuarioActual?.id)
+      || rolesDelPropietario.some(r => rolesCuerdaUsuario.includes(r));
+  });
   const tieneRolConductor = usuarioActual?.roles?.includes('conductor');
   const esConductor = tieneRolConductor || esAdmin;
   const esTesorero = usuarioActual?.roles?.includes('tesorero') || esAdmin;
   const esFacturador = usuarioActual?.roles?.includes('facturador') || esAdmin;
+  const nombreUsuarioNormalizado = String(usuarioActual?.nombre || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLocaleLowerCase('es');
+  const instrumentosUsuarioNormalizados = [
+    ...(usuarioActual?.instrumentos || []),
+    usuarioActual?.instrumento,
+    usuarioActual?.cuerda
+  ].filter(Boolean).join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es');
+  const esDavidTrombon = nombreUsuarioNormalizado === 'david trombon'
+    || (nombreUsuarioNormalizado === 'david' && instrumentosUsuarioNormalizados.includes('trombon'));
   const esJefeCuerda = usuarioActual?.roles?.includes('jefe_cuerda');
   const puedeGestionarExtras = esAdmin || esJefeCuerda;
 
@@ -808,6 +851,8 @@ export default function CharangaSaraoApp() {
     setAutenticado(false);
     setPasswordInput('');
     setPestañaActiva('landing');
+    setMostrarEncuestaDisponibilidad(false);
+    setEncuestaEvaluadaUsuarioId(null);
   };
 
   const toggleInstrumentoRegistro = (nombreInst) => {
@@ -974,6 +1019,17 @@ export default function CharangaSaraoApp() {
     await guardarEnNube(null, nuevosBolos, null);
   };
 
+  const actualizarEstadoFacturaBolo = async (boloId, campo, valor) => {
+    if (!esDavidTrombon || !['facturaEmitida', 'facturaCobrada'].includes(campo)) return;
+    registrarSnapshot();
+    const nuevosBolos = bolos.map(b => String(b.id) === String(boloId)
+      ? { ...b, [campo]: valor === 'si' }
+      : b
+    );
+    setBolos(nuevosBolos);
+    await guardarEnNube(null, nuevosBolos, null);
+  };
+
   const toggleRolMiembro = async (miembroId, rol) => {
     if (!esAdmin) return;
     registrarSnapshot();
@@ -991,6 +1047,28 @@ export default function CharangaSaraoApp() {
       return m;
     });
     setMiembros(nuevaLista);
+    await guardarEnNube(nuevaLista, null, null);
+  };
+
+  const actualizarInstrumentosMiembro = async (miembroId, instrumentoAEliminar) => {
+    if (!esAdmin) return;
+    const miembro = miembros.find(m => String(m.id) === String(miembroId));
+    if (!miembro) return;
+    const instrumentosActualizados = (miembro.instrumentos || []).filter(inst => inst !== instrumentoAEliminar);
+    if (instrumentosActualizados.length === (miembro.instrumentos || []).length) return;
+    registrarSnapshot();
+    const instrumentoPrincipal = instrumentosActualizados[0];
+    const cuerdaPrincipal = INSTRUMENTOS_DISPONIBLES.find(i => i.nombre === instrumentoPrincipal)?.cuerda || (instrumentosActualizados.length ? miembro.cuerda : null);
+    const nuevaLista = miembros.map(m => String(m.id) === String(miembroId)
+      ? { ...m, instrumentos: instrumentosActualizados, cuerda: cuerdaPrincipal }
+      : m
+    );
+    setMiembros(nuevaLista);
+    if (String(usuarioActual?.id) === String(miembroId)) {
+      const actualizado = nuevaLista.find(m => String(m.id) === String(miembroId));
+      setUsuarioActual(actualizado);
+      localStorage.setItem('sarao_usuario_actual', JSON.stringify(actualizado));
+    }
     await guardarEnNube(nuevaLista, null, null);
   };
 
@@ -2035,11 +2113,180 @@ export default function CharangaSaraoApp() {
     alert(`Correo de facturación actualizado a: ${inputCorreoAdmin.trim() || '(Vacío)'}`);
   };
 
-  const abrirModalParaFecha = (fechaStr) => {
+  const abrirModalVacaciones = (fechaStr) => {
+    setVacacionEditandoId(null);
+    setFechaInicioVacaciones(fechaStr || '');
+    setFechaFinVacaciones(fechaStr || '');
+    setShowModalVacaciones(true);
+  };
+
+  const abrirSelectorFecha = (fechaStr) => {
+    setFechaAccionesSeleccionada(fechaStr);
+    setShowModalAccionesFecha(true);
+  };
+
+  const elegirAccionFecha = (accion) => {
+    const fecha = fechaAccionesSeleccionada;
+    setShowModalAccionesFecha(false);
+    if (accion === 'vacaciones') {
+      abrirModalVacaciones(fecha);
+      return;
+    }
     if (!esGestorBolos) return;
-    setTipoCreacionEvento('confirmado');
-    setNuevaFechaBolo(fechaStr);
+    setTipoCreacionEvento(accion);
+    setNuevaFechaBolo(fecha);
+    setNuevoLugarBolo('');
+    setNuevoTituloBolo('');
+    setNuevaHoraInicioBolo('');
+    setNuevaHoraFinBolo('');
+    setNuevoPresupuestoBolo('');
+    setNuevoConFacturaBolo(false);
+    setNuevoRepertorioEnsayo('');
     setShowModalBolo(true);
+  };
+
+const enviarNotificacionACuerda = async ({ titulo, mensaje, rolesCuerda, excluirUsuarioId }) => {
+    const rolesObjetivo = [...new Set((rolesCuerda || []).filter(Boolean))];
+    if (rolesObjetivo.length === 0) return;
+
+    const destinatarios = miembros
+      .filter(miembro =>
+        String(miembro.id) !== String(excluirUsuarioId)
+        && (miembro.roles || []).some(rol => rolesObjetivo.includes(rol))
+      )
+      .map(miembro => String(miembro.id))
+      .filter(Boolean);
+
+    if (destinatarios.length === 0) return;
+
+    await guardarNotificacionesBandeja({
+      titulo,
+      mensaje,
+      tipo: 'personal',
+      destinatarios,
+      destino: 'calendario',
+      fechaInicio: mensaje.match(/del (\d{4}-\d{2}-\d{2}) al /)?.[1] || null,
+      fechaFin: mensaje.match(/ al (\d{4}-\d{2}-\d{2})\./)?.[1] || null
+    });
+
+    try {
+      const snapshot = await getDocs(collection(db, 'tokens_notificaciones'));
+      const destinatariosSet = new Set(destinatarios);
+      const tokens = [...new Set(
+        snapshot.docs
+          .filter(docSnap => destinatariosSet.has(String(docSnap.data()?.userId)))
+          .map(docSnap => docSnap.data()?.token)
+          .filter(token => typeof token === 'string' && token.trim())
+          .map(token => token.trim())
+      )];
+
+      for (let index = 0; index < tokens.length; index += 500) {
+        const response = await fetch('/api/enviar-notificacion', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            titulo,
+            mensaje,
+            tokens: tokens.slice(index, index + 500)
+          })
+        });
+        const result = await response.json();
+        if (!response.ok || result.success !== true) {
+          throw new Error(result.error || 'No se pudo enviar la notificación.');
+        }
+      }
+    } catch (error) {
+      console.error('Error enviando la notificación de vacaciones a la cuerda:', error);
+    }
+  };
+
+const abrirGestionCalendario = (accion) => {
+    setAccionGestionCalendario(accion);
+    const vacacionesGestionables = vacaciones.filter(v => String(v.usuarioId) === String(usuarioActual?.id));
+    const hayBolos = bolos.length > 0;
+    const hayVacaciones = vacacionesGestionables.length > 0;
+    if (hayBolos && hayVacaciones) { setShowModalSelectorGestion(true); return; }
+    if (hayVacaciones) { setShowModalGestionVacaciones(true); return; }
+    if (hayBolos) {
+      if (accion === 'editar') setShowModalEditarBolos(true);
+      else setShowModalEliminarBolos(true);
+      return;
+    }
+    if (accion === 'editar') setShowModalEditarBolos(true);
+    else setShowModalEliminarBolos(true);
+  };
+
+  const abrirEdicionVacaciones = (vacacion) => {
+    if (!vacacion || String(vacacion.usuarioId) !== String(usuarioActual?.id)) return;
+    setVacacionEditandoId(vacacion.id);
+    setFechaInicioVacaciones(vacacion.fechaInicio);
+    setFechaFinVacaciones(vacacion.fechaFin);
+    setShowModalGestionVacaciones(false);
+    setShowModalVacaciones(true);
+  };
+
+const guardarVacaciones = async (e) => {
+    e.preventDefault();
+    if (!usuarioActual?.id || !fechaInicioVacaciones || !fechaFinVacaciones) return;
+    if (fechaFinVacaciones < fechaInicioVacaciones) {
+      alert('La fecha de fin no puede ser anterior a la fecha de inicio.');
+      return;
+    }
+    const vacacionOriginal = vacaciones.find(v => v.id === vacacionEditandoId);
+    if (vacacionEditandoId && (!vacacionOriginal || String(vacacionOriginal.usuarioId) !== String(usuarioActual.id))) {
+      alert('Solo puedes editar tus propias vacaciones.');
+      return;
+    }
+    const propietarioId = usuarioActual.id;
+    const haySolapamiento = vacaciones.some(v => v.id !== vacacionEditandoId && String(v.usuarioId) === String(propietarioId)
+      && fechaInicioVacaciones <= v.fechaFin && fechaFinVacaciones >= v.fechaInicio);
+    if (haySolapamiento) {
+      alert('Ya tienes unas vacaciones registradas que coinciden con alguna de esas fechas.');
+      return;
+    }
+    const registroVacaciones = {
+      id: vacacionEditandoId || `vac-${usuarioActual.id}-${Date.now()}`,
+      usuarioId: vacacionOriginal?.usuarioId || usuarioActual.id,
+      nombre: vacacionOriginal?.nombre || usuarioActual.nombre,
+      rolesCuerda: rolesCuerdaUsuario,
+      fechaInicio: fechaInicioVacaciones,
+      fechaFin: fechaFinVacaciones,
+      creadaEn: vacacionOriginal?.creadaEn || new Date().toISOString()
+    };
+    const nuevasVacaciones = vacacionEditandoId
+      ? vacaciones.map(v => v.id === vacacionEditandoId ? { ...v, ...registroVacaciones } : v)
+      : [...vacaciones, registroVacaciones];
+    try {
+      await setDoc(doc(db, 'charanga', 'datos_generales'), { vacaciones: nuevasVacaciones }, { merge: true });
+      setVacaciones(nuevasVacaciones);
+      setShowModalVacaciones(false);
+      setShowModalBolo(false);
+      if (!vacacionEditandoId) {
+        await enviarNotificacionACuerda({
+          titulo: 'Nuevas vacaciones en tu cuerda',
+          mensaje: `${usuarioActual.nombre} ha añadido vacaciones del ${fechaInicioVacaciones} al ${fechaFinVacaciones}.`,
+          rolesCuerda: rolesCuerdaUsuario,
+          excluirUsuarioId: usuarioActual.id
+        });
+      }
+      setVacacionEditandoId(null);
+    } catch (error) {
+      console.error('Error guardando vacaciones:', error);
+      alert('No se pudieron guardar las vacaciones. Inténtalo de nuevo.');
+    }
+  };
+
+const eliminarVacaciones = async (vacacionId) => {
+    const vacacion = vacaciones.find(v => v.id === vacacionId);
+    if (!vacacion || String(vacacion.usuarioId) !== String(usuarioActual?.id)) return;
+    const nuevasVacaciones = vacaciones.filter(v => v.id !== vacacionId);
+    try {
+      await setDoc(doc(db, 'charanga', 'datos_generales'), { vacaciones: nuevasVacaciones }, { merge: true });
+      setVacaciones(nuevasVacaciones);
+    } catch (error) {
+      console.error('Error eliminando vacaciones:', error);
+      alert('No se pudieron eliminar las vacaciones.');
+    }
   };
 
   // CÁLCULO DE TOTALES BOTE
@@ -2177,18 +2424,45 @@ export default function CharangaSaraoApp() {
     .filter(b => b.estadoBolo === 'ensayo')
     .sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
 
+  // Usar el perfil sincronizado de Firestore para no mostrar respuestas antiguas del almacenamiento local.
+  const miembroParaEncuesta = miembros.find(m =>
+    String(m.id) === String(usuarioActual?.id) ||
+    m.nombre?.trim().toLowerCase() === usuarioActual?.nombre?.trim().toLowerCase()
+  ) || usuarioActual;
+
+  // Encuesta de disponibilidad al entrar: solo actuaciones próximas sin respuesta.
+  const bolosSinDisponibilidad = miembroParaEncuesta?.roles?.includes('extra')
+    ? []
+    : proximosBolosConfirmados.filter(b =>
+        !miembroParaEncuesta?.disponibilidadBolos?.[b.id]?.estado &&
+        !(b.desconvocados || []).map(String).includes(String(miembroParaEncuesta?.id))
+      );
+
+  useEffect(() => {
+    if (!autenticado || !cargado || !usuarioActual?.id || pestañaActiva !== 'landing') return;
+    const idUsuario = String(usuarioActual.id);
+    if (encuestaEvaluadaUsuarioId === idUsuario) return;
+
+    setEncuestaEvaluadaUsuarioId(idUsuario);
+    if (bolosSinDisponibilidad.length > 0) setMostrarEncuestaDisponibilidad(true);
+  }, [autenticado, cargado, usuarioActual, pestañaActiva, encuestaEvaluadaUsuarioId, bolosSinDisponibilidad]);
+
   const exportarEstadisticasExcel = () => {
-    let csvContent = "data:text/csv;charset=utf-8,Músico;Instrumentos;Cuerda;Bolos Confirmados;Total Bolos;Porcentaje (%);Total Facturado (€)\n";
+    let csvContent = "data:text/csv;charset=utf-8,Músico;Instrumentos;Cuerda;Puede;En duda;No puede;Total Bolos;Porcentaje (%);Total Facturado (€)\n";
     miembros.forEach(m => {
       const totalBolos = bolosConfirmados.length;
       const idsConfirmados = new Set(bolosConfirmados.map(b => String(b.id)));
-      const dispoCount = Object.entries(m.disponibilidadBolos || {})
-        .filter(([bId, v]) => idsConfirmados.has(String(bId)) && v?.estado === 'puedo').length;
+      const estadosDisponibilidad = Object.entries(m.disponibilidadBolos || {})
+        .filter(([bId]) => idsConfirmados.has(String(bId)))
+        .map(([, v]) => v?.estado);
+      const dispoCount = estadosDisponibilidad.filter(estado => estado === 'puedo').length;
+      const dudaCount = estadosDisponibilidad.filter(estado => estado === 'tal_vez').length;
+      const noPuedeCount = estadosDisponibilidad.filter(estado => estado === 'no').length;
       const porcentaje = totalBolos > 0 ? Math.round((dispoCount / totalBolos) * 100) : 0;
       const facturadoM = facturas
         .filter(f => f.usuarioId === m.id || f.usuarioNombre?.trim().toLowerCase() === m.nombre?.trim().toLowerCase())
         .reduce((acc, f) => acc + obtenerImporteFactura(f), 0);
-      csvContent += `${m.nombre};${m.instrumentos.join(', ')};${m.cuerda};${dispoCount};${totalBolos};${porcentaje}%;${facturadoM.toFixed(2)}\n`;
+      csvContent += `${m.nombre};${m.instrumentos.join(', ')};${m.cuerda};${dispoCount};${dudaCount};${noPuedeCount};${totalBolos};${porcentaje}%;${facturadoM.toFixed(2)}\n`;
     });
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
@@ -2439,6 +2713,46 @@ export default function CharangaSaraoApp() {
   return (
     <div className="min-h-screen bg-black text-slate-100 font-sans pb-32 selection:bg-green-500 selection:text-black">
       <PushNotifications user={usuarioActual} />
+
+      {mostrarEncuestaDisponibilidad && pestañaActiva === 'landing' && bolosSinDisponibilidad.length > 0 && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="encuesta-disponibilidad-titulo">
+          <div className="w-full max-w-xl overflow-hidden rounded-3xl border border-emerald-400/30 bg-zinc-950 shadow-2xl shadow-emerald-950/40">
+            <div className="border-b border-white/10 bg-gradient-to-r from-emerald-500/15 to-transparent p-5 sm:p-6">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-300">Charanga Sarao · Disponibilidad</p>
+                  <h2 id="encuesta-disponibilidad-titulo" className="mt-1 text-3xl text-white" style={{ fontFamily: "'Bangers', cursive, sans-serif" }}>¡Confirma tus próximos bolos!</h2>
+                  <p className="mt-2 text-xs leading-relaxed text-zinc-300">Todavía no has indicado si puedes asistir a estas actuaciones. Selecciona tu disponibilidad en cada una.</p>
+                </div>
+                <button type="button" onClick={() => setMostrarEncuestaDisponibilidad(false)} className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-400 transition hover:bg-white/10 hover:text-white" aria-label="Cerrar encuesta">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <p className="mt-3 text-[11px] font-bold text-emerald-200">{bolosSinDisponibilidad.length} {bolosSinDisponibilidad.length === 1 ? 'bolo pendiente' : 'bolos pendientes'}</p>
+            </div>
+            <div className="max-h-[60vh] space-y-3 overflow-y-auto p-4 sm:p-5">
+              {bolosSinDisponibilidad.map(b => (
+                <section key={b.id} className="rounded-2xl border border-white/10 bg-zinc-900/80 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="rounded-lg bg-emerald-400/10 px-2.5 py-1 text-[10px] font-black uppercase text-emerald-300">{b.fecha}</span>
+                    <span className="text-[10px] text-zinc-500">{b.horaInicio || 'Hora por confirmar'}</span>
+                  </div>
+                  <h3 className="mt-2 text-xl text-white" style={{ fontFamily: "'Bangers', cursive, sans-serif" }}>{b.lugar || b.titulo || 'Actuación'}</h3>
+                  {b.titulo && <p className="mt-0.5 text-xs text-zinc-400">{b.titulo}</p>}
+                  <div className="mt-3 grid grid-cols-3 gap-2">
+                    <button type="button" onClick={() => { void setDisponibilidadBolo(b.id, 'puedo'); if (bolosSinDisponibilidad.length === 1) setMostrarEncuestaDisponibilidad(false); }} className="rounded-xl bg-emerald-400 px-2 py-2.5 text-[11px] font-black text-black transition hover:bg-emerald-300">🟢 Puedo</button>
+                    <button type="button" onClick={() => { void setDisponibilidadBolo(b.id, 'tal_vez'); if (bolosSinDisponibilidad.length === 1) setMostrarEncuestaDisponibilidad(false); }} className="rounded-xl bg-amber-400 px-2 py-2.5 text-[11px] font-black text-black transition hover:bg-amber-300">🟡 Tal vez</button>
+                    <button type="button" onClick={() => { void setDisponibilidadBolo(b.id, 'no'); if (bolosSinDisponibilidad.length === 1) setMostrarEncuestaDisponibilidad(false); }} className="rounded-xl bg-rose-500 px-2 py-2.5 text-[11px] font-black text-white transition hover:bg-rose-400">🔴 No puedo</button>
+                  </div>
+                </section>
+              ))}
+            </div>
+            <div className="border-t border-white/10 p-4 text-center">
+              <button type="button" onClick={() => setMostrarEncuestaDisponibilidad(false)} className="text-xs font-bold text-zinc-400 transition hover:text-white">Recordármelo más tarde</button>
+            </div>
+          </div>
+        </div>
+      )}
       
       {/* BOTÓN DESHACER (SOLO ADMIN) */}
       {esAdmin && historialEstados.length > 0 && (
@@ -2736,7 +3050,7 @@ export default function CharangaSaraoApp() {
                         <span className={`block text-[10px] font-bold ${perdido ? 'line-through decoration-rose-400/70' : ''}`}>{bolo.fecha}</span>
                         <span className={`block mt-1 font-black truncate ${perdido ? 'line-through decoration-rose-400/70' : ''}`}>{bolo.lugar}</span>
                         <span className={`block mt-2 text-[10px] font-bold ${perdido ? 'text-rose-300' : pagado ? 'text-emerald-300' : 'text-zinc-400'}`}>
-                          {disponibilidad?.estado === 'no' ? 'No disponible'  : perdido ? 'No asistió' : pagado ? 'Pagado' : asistenciaManual && pago.asistio === true ? 'Realizado · pendiente' : disponibilidad?.estado === 'tal_vez' ? 'En duda' : 'Sin confirmar'}
+                          {disponibilidad?.estado === 'no' ? 'No disponible'  : perdido ? 'No asistió' : pagado ? 'Pagado' : asistenciaManual && pago.asistio === true ? 'Realizado · pendiente de cobrar' : disponibilidad?.estado === 'tal_vez' ? 'En duda' : 'Sin confirmar'}
                         </span>
                         {pago.asistio === true && (
                           <span className="block mt-1.5 space-y-0.5 text-[10px] text-zinc-300">
@@ -2762,6 +3076,47 @@ export default function CharangaSaraoApp() {
                 <div><p className="text-[10px] uppercase text-zinc-500 font-bold">Pendiente</p><p className="text-xl font-black text-amber-300">{resumenPerfil.pendiente.toFixed(2)} €</p></div>
               </div>
             </div>
+
+            {esDavidTrombon && (
+              <section className="bg-zinc-900 border border-cyan-500/30 rounded-3xl p-5 sm:p-6 space-y-4">
+                <div>
+                  <p className="text-[10px] uppercase font-black tracking-wider text-cyan-300">Seguimiento de facturación</p>
+                  <h3 className="text-2xl text-white mt-1" style={{ fontFamily: "'Bangers', cursive, sans-serif" }}>Bolos Factura</h3>
+                  <p className="text-xs text-zinc-400 mt-1">Marca cuándo se ha emitido la factura y cuándo se ha recibido su pago. Este seguimiento es independiente del ingreso de la charanga en el bote y de los pagos individuales a músicos.</p>
+                </div>
+                {bolos.filter(b => b.conFactura === true && b.estadoBolo !== 'ensayo')
+                  .sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || ''))).length === 0 ? (
+                  <p className="text-xs text-zinc-500 py-4 text-center">Todavía no hay bolos con factura.</p>
+                ) : (
+                  <div className="space-y-3">
+                    {bolos.filter(b => b.conFactura === true && b.estadoBolo !== 'ensayo')
+                      .sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')))
+                      .map(b => (
+                        <div key={b.id} className="rounded-2xl border border-zinc-800 bg-black/40 p-3.5 space-y-3">
+                          <div>
+                            <p className="text-sm font-black text-white">{b.titulo || b.lugar || 'Bolo'}</p>
+                            <p className="text-[11px] text-zinc-500">{b.fecha || 'Fecha sin definir'} · {b.lugar || 'Lugar sin definir'}</p>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <label className="text-[11px] font-bold text-zinc-300">
+                              Factura emitida
+                              <select value={b.facturaEmitida === true ? 'si' : 'no'} onChange={e => actualizarEstadoFacturaBolo(b.id, 'facturaEmitida', e.target.value)} className="mt-1.5 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm font-black text-white outline-none focus:border-cyan-400">
+                                <option value="no">No</option><option value="si">Sí</option>
+                              </select>
+                            </label>
+                            <label className="text-[11px] font-bold text-zinc-300">
+                              Factura cobrada
+                              <select value={b.facturaCobrada === true ? 'si' : 'no'} onChange={e => actualizarEstadoFacturaBolo(b.id, 'facturaCobrada', e.target.value)} className="mt-1.5 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm font-black text-white outline-none focus:border-cyan-400">
+                                <option value="no">No</option><option value="si">Sí</option>
+                              </select>
+                            </label>
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </section>
+            )}
 
             {esAdmin && (
               <div className="bg-zinc-900 border border-rose-500/30 rounded-3xl p-5 sm:p-6 space-y-3">
@@ -3191,9 +3546,7 @@ export default function CharangaSaraoApp() {
                                 <div>
                                   <p className="font-black text-zinc-400">Sin responder</p>
                                   <p className="text-zinc-300">
-                                    {pendientesMiembros.length
-                                      ? pendientesMiembros.map(m => m.nombre).join(' · ')
-                                      : 'Toda la plantilla ha respondido'}
+                                    {pendientesMiembros.length ? pendientesMiembros.map(m => m.nombre).join(' · ') : 'Toda la plantilla ha respondido'}
                                   </p>
                                 </div>
                               </div>
@@ -3447,10 +3800,12 @@ export default function CharangaSaraoApp() {
                         {miembros.map(m => {
                           const totalBolos = bolosConfirmados.length;
                           const idsConfirmados = new Set(bolosConfirmados.map(b => String(b.id)));
-                          const siVan = Object.entries(m.disponibilidadBolos || {})
-                            .filter(([bId, v]) => idsConfirmados.has(String(bId)) && v?.estado === 'puedo').length;
-                          const talVez = Object.entries(m.disponibilidadBolos || {})
-                            .filter(([bId, v]) => idsConfirmados.has(String(bId)) && v?.estado === 'tal_vez').length;
+                          const estadosDisponibilidad = Object.entries(m.disponibilidadBolos || {})
+                            .filter(([bId]) => idsConfirmados.has(String(bId)))
+                            .map(([, v]) => v?.estado);
+                          const siVan = estadosDisponibilidad.filter(estado => estado === 'puedo').length;
+                          const talVez = estadosDisponibilidad.filter(estado => estado === 'tal_vez').length;
+                          const noPuede = estadosDisponibilidad.filter(estado => estado === 'no').length;
                           const pct = totalBolos > 0 ? Math.round((siVan / totalBolos) * 100) : 0;
                           const totalFacturadoMiembro = facturas
                             .filter(f => f.usuarioId === m.id || f.usuarioNombre?.trim().toLowerCase() === m.nombre?.trim().toLowerCase())
@@ -3466,7 +3821,7 @@ export default function CharangaSaraoApp() {
                                 </span>
                               </td>
                               <td className="p-3">
-                                <span className="text-emerald-400 font-bold">{siVan} sí</span> • <span className="text-amber-400">{talVez} duda</span> / {totalBolos}
+                                <span className="text-emerald-400 font-bold">{siVan} sí</span> • <span className="text-amber-400">{talVez} duda</span> • <span className="text-rose-400">{noPuede} no</span> / {totalBolos}
                               </td>
                               <td className="p-3">
                                 <div className="flex items-center gap-2">
@@ -3524,9 +3879,24 @@ export default function CharangaSaraoApp() {
                               {m.cuerda}
                             </span>
                             <p className="font-bold text-base text-zinc-100 mt-1">{m.nombre}</p>
-                            <p className="text-xs text-zinc-400">Instrumentos: {m.instrumentos?.join(', ')}</p>
+                            <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                              <span className="text-xs text-zinc-400">Instrumentos:</span>
+                              {(m.instrumentos || []).length > 0 ? m.instrumentos.map(inst => (
+                                <span key={inst} className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-black/40 px-2 py-1 text-[11px] text-zinc-200">
+                                  {inst}
+                                  {esAdmin && (
+                                    <button type="button" onClick={() => actualizarInstrumentosMiembro(m.id, inst)} title={`Quitar ${inst}`} aria-label={`Quitar ${inst} a ${m.nombre}`} className="text-rose-400 hover:text-rose-300">
+                                      <X className="w-3 h-3"/>
+                                    </button>
+                                  )}
+                                </span>
+                              )) : <span className="text-[11px] text-amber-300">Sin instrumentos asignados</span>}
+                            </div>
                             <p className="text-[11px] text-zinc-500 mt-0.5">
-                              Roles: <strong className="text-zinc-300 uppercase">{m.roles?.join(', ')}</strong>
+                              Roles generales: <strong className="text-zinc-300 uppercase">{(m.roles || []).filter(r => !ROLES_CUERDA.some(rc => rc.id === r)).join(', ') || '—'}</strong>
+                            </p>
+                            <p className="text-[11px] text-zinc-500 mt-0.5">
+                              Cuerdas asignadas: <strong className="text-emerald-300">{ROLES_CUERDA.filter(r => m.roles?.includes(r.id)).map(r => r.label).join(', ') || 'Ninguna'}</strong>
                             </p>
                           </div>
 
@@ -3542,6 +3912,17 @@ export default function CharangaSaraoApp() {
                             <span className="text-[11px] font-bold text-rose-400 flex items-center gap-1">
                               <Key className="w-3 h-3 text-rose-400"/> Asignar rol (solo admin):
                             </span>
+                            <span className="w-full text-[10px] font-black uppercase tracking-wide text-emerald-300 pt-1">Roles de cuerda (puedes asignar varios):</span>
+                            {ROLES_CUERDA.map(r => {
+                              const tiene = m.roles?.includes(r.id);
+                              return (
+                                <button key={r.id} type="button" onClick={() => toggleRolMiembro(m.id, r.id)}
+                                  className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase border transition ${tiene ? 'bg-emerald-300 text-emerald-950 border-emerald-200' : 'bg-black/40 text-zinc-500 border-zinc-800 hover:text-zinc-300'}`}>
+                                  {r.label} {tiene ? '✓' : '+'}
+                                </button>
+                              );
+                            })}
+                            <span className="w-full text-[10px] font-black uppercase tracking-wide text-rose-300 pt-1">Permisos y gestión:</span>
                             {[
                               { id: 'bolos', label: 'Bolos' },
                               { id: 'conductor', label: 'Conductor' },
@@ -3983,6 +4364,18 @@ export default function CharangaSaraoApp() {
                   </div>
                 </div>
 
+                {usuarioActual?.id && (
+                  <button
+                    onClick={() => {
+                      setAccionGestionCalendario('gestionar');
+                      setShowModalGestionVacaciones(true);
+                    }}
+                    className="flex-1 sm:flex-none justify-center bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-300 font-black text-xs px-3 py-2.5 rounded-xl flex items-center gap-1 shadow transition"
+                  >
+                    <CalendarIcon className="w-3.5 h-3.5"/> Mis vacaciones
+                  </button>
+                )}
+
                 {esGestorBolos && (
                   <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap w-full sm:w-auto">
                     <button 
@@ -3997,14 +4390,14 @@ export default function CharangaSaraoApp() {
                     <button 
                       onClick={() => {
                         setBoloEditandoId(null);
-                        setShowModalEditarBolos(true);
+                        abrirGestionCalendario('editar');
                       }} 
                       className="flex-1 sm:flex-none justify-center bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-black text-xs px-3 py-2.5 rounded-xl flex items-center gap-1 shadow transition"
                     >
                       <Edit3 className="w-3.5 h-3.5"/> ✎ Editar
                     </button>
                     <button 
-                      onClick={() => setShowModalEliminarBolos(true)} 
+                      onClick={() => abrirGestionCalendario('borrar')} 
                       className="flex-1 sm:flex-none justify-center bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 font-black text-xs px-3 py-2.5 rounded-xl flex items-center gap-1 shadow transition"
                     >
                       <Trash2 className="w-3.5 h-3.5"/> - Borrar
@@ -4097,6 +4490,7 @@ export default function CharangaSaraoApp() {
                         const mesFormateado = String(mesSeleccionado.mes + 1).padStart(2, '0');
                         const diaFormateado = String(diaNum).padStart(2, '0');
                         const fechaStr = `${mesSeleccionado.anio}-${mesFormateado}-${diaFormateado}`;
+                        const vacacionesDelDia = vacacionesVisibles.filter(v => v.fechaInicio <= fechaStr && v.fechaFin >= fechaStr);
                         const bolosDelDia = bolos
                   .filter(b => b.fecha === fechaStr)
                   .sort((a, b) => (a.horaInicio || '99:99').localeCompare(b.horaInicio || '99:99'));
@@ -4108,13 +4502,7 @@ export default function CharangaSaraoApp() {
                         return (
                           <div
                             key={diaNum}
-                            onClick={() => {
-                              if (bolosDelDia.length > 0) {
-                                seleccionarBolo(bolosDelDia[0].id);
-                              } else if (esGestorBolos) {
-                                abrirModalParaFecha(fechaStr);
-                              }
-                            }}
+                            onClick={() => abrirSelectorFecha(fechaStr)}
                             className={`min-h-[115px] p-2.5 rounded-2xl border flex flex-col justify-between transition group relative cursor-pointer ${
                               tieneConfirmado 
                                 ? 'bg-green-500/15 border-green-500/80 hover:bg-green-500/25' 
@@ -4131,22 +4519,16 @@ export default function CharangaSaraoApp() {
                               }`}>
                                 {diaNum}
                               </span>
-                              {esGestorBolos && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    abrirModalParaFecha(fechaStr);
-                                  }}
-                                  className="text-[11px] text-green-400 bg-green-500/20 hover:bg-green-500 hover:text-black rounded-lg px-1.5 py-0.5 transition font-black"
-                                  title="Añadir en este día"
-                                >
-                                  +
-                                </button>
-                              )}
+
                             </div>
 
                             <div className="space-y-1 mt-1">
+                              {vacacionesDelDia.map(v => (
+                                <div key={v.id} className="px-1.5 py-1 rounded-md bg-red-500/15 border border-red-500/40 text-red-200 text-left min-w-0">
+                                  <p className="text-[10px] font-bold leading-tight break-words">{v.nombre} · Vacaciones</p>
+
+                                </div>
+                              ))}
                               {bolosDelDia.map(b => {
                                 const esPres = b.estadoBolo === 'presupuestado';
                                 const esEns = b.estadoBolo === 'ensayo';
@@ -4204,7 +4586,7 @@ export default function CharangaSaraoApp() {
                     <h3 className="text-2xl text-white" style={{ fontFamily: "'Bangers', cursive, sans-serif" }}>
                       ESTADO DE COBRO DE LOS BOLOS
                     </h3>
-                    <p className="text-xs text-zinc-400 mt-0.5">Consulta qué actuaciones están cobradas y cuáles siguen pendientes.</p>
+                    <p className="text-xs text-zinc-400 mt-0.5">Distingue el ingreso recibido por la charanga en el bote del estado de las facturas y de los pagos individuales a músicos.</p>
                   </div>
                   <span className="text-xs text-zinc-500">{bolosConfirmados.length} bolos</span>
                 </div>
@@ -4219,10 +4601,18 @@ export default function CharangaSaraoApp() {
                             <div className="min-w-0">
                               <p className="text-sm font-bold text-white truncate">{b.titulo || b.lugar}</p>
                               <p className="text-xs text-zinc-500 mt-0.5">{b.fecha || 'Fecha sin definir'}{Number(b.presupuesto) > 0 ? ` · ${Number(b.presupuesto).toFixed(2)} €` : ''}</p>
+                              {b.conFactura === true && (
+                                <div className="mt-2 flex flex-wrap gap-2 text-[10px] font-bold">
+                                  <span className={`rounded-md px-2 py-1 border ${b.facturaEmitida === true ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/10 text-amber-300 border-amber-500/30'}`}>Factura emitida: {b.facturaEmitida === true ? 'Sí' : 'No'}</span>
+                                  <span className={`rounded-md px-2 py-1 border ${b.facturaCobrada === true ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/10 text-amber-300 border-amber-500/30'}`}>Factura cobrada: {b.facturaCobrada === true ? 'Sí' : 'No'}</span>
+                                </div>
+                              )}
                             </div>
-                            <span className={`shrink-0 px-2.5 py-1 rounded-md text-[10px] font-black uppercase ${cobrado ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'}`}>
-                              {cobrado ? 'Cobrado' : 'Pendiente de cobrar'}
-                            </span>
+                            <div className="shrink-0 text-right">
+                              <span className={`inline-flex px-2.5 py-1 rounded-md text-[10px] font-black uppercase ${cobrado ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'}`}>
+                                {cobrado ? 'Ingreso al bote recibido' : 'Ingreso al bote pendiente'}
+                              </span>
+                            </div>
                           </div>
                         );
                       })}
@@ -4471,38 +4861,20 @@ export default function CharangaSaraoApp() {
                         <p className="text-xs text-zinc-400 border-t border-amber-500/20 pt-3">
                           Este bolo aún está pendiente de aceptación. Ya puedes indicar tu disponibilidad; tu respuesta se conservará si el bolo se confirma. Cuando pase a verde, se habilitarán también la gestión de coches y el vestuario.
                         </p>
-
                         {(esAdmin || String(boloActual.organizadorId ?? boloActual.creadoPorId ?? '') === String(usuarioActual.id)) && !esPerfilExtra && (() => {
-                          const desconvocadosPresupuesto = (boloActual.desconvocados || []).map(String);
                           const pendientesPresupuesto = miembros.filter(m =>
                             !['puedo', 'tal_vez', 'no'].includes(m.disponibilidadBolos?.[boloActual.id]?.estado) &&
-                            !desconvocadosPresupuesto.includes(String(m.id))
+                            !(boloActual.desconvocados || []).map(String).includes(String(m.id))
                           );
                           return (
                             <section className="rounded-2xl border border-amber-400/30 bg-black/20 p-4 space-y-3">
                               <div className="flex items-center justify-between gap-3 flex-wrap">
-                                <div>
-                                  <h4 className="font-black text-amber-300 text-xs uppercase tracking-wider">⏳ Pendientes de votar</h4>
-                                  <p className="mt-1 text-[10px] text-zinc-400">Músicos que todavía no han indicado su disponibilidad para este presupuesto.</p>
-                                </div>
-                                <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-black text-amber-200">
-                                  {pendientesPresupuesto.length} pendientes
-                                </span>
+                                <h4 className="font-black text-amber-300 text-xs uppercase tracking-wider">⏳ Pendientes de votar</h4>
+                                <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-black text-amber-200">{pendientesPresupuesto.length} pendientes</span>
                               </div>
-                              {pendientesPresupuesto.length > 0 ? (
-                                <div className="flex flex-wrap gap-2">
-                                  {pendientesPresupuesto.map(m => (
-                                    <span key={m.id} className="rounded-lg border border-amber-400/20 bg-black/30 px-3 py-2 text-xs font-semibold text-zinc-200">
-                                      {m.nombre}
-                                      {m.cuerda && <span className="ml-1.5 text-[10px] text-zinc-500">· {m.cuerda}</span>}
-                                    </span>
-                                  ))}
-                                </div>
-                              ) : (
-                                <p className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-3 py-3 text-xs font-bold text-emerald-300">
-                                  ¡Toda la plantilla ha votado!
-                                </p>
-                              )}
+                              {pendientesPresupuesto.length ? (
+                                <div className="flex flex-wrap gap-2">{pendientesPresupuesto.map(m => <span key={m.id} className="rounded-lg border border-amber-400/20 bg-black/30 px-3 py-2 text-xs font-semibold text-zinc-200">{m.nombre}{m.cuerda && <span className="ml-1.5 text-[10px] text-zinc-500">· {m.cuerda}</span>}</span>)}</div>
+                              ) : <p className="text-xs font-bold text-emerald-300">¡Toda la plantilla ha votado!</p>}
                             </section>
                           );
                         })()}
@@ -4511,6 +4883,8 @@ export default function CharangaSaraoApp() {
                   }
 
                   const miDispo = usuarioActual.disponibilidadBolos?.[boloActual.id];
+                  const cuerdaInstrumentoMiDispo = INSTRUMENTOS_DISPONIBLES.find(i => i.nombre === miDispo?.instrumento)?.cuerda || usuarioActual.cuerda;
+                  const confMiDispo = CONFIG_CUERDAS[cuerdaInstrumentoMiDispo] || CONFIG_CUERDAS['Saxos'];
 
                   if (!miDispo && !esAdmin && boloDisponibilidadAbiertoId !== boloActual.id) {
                     return (
@@ -4564,24 +4938,6 @@ export default function CharangaSaraoApp() {
                           <button onClick={() => setDisponibilidadBolo(boloActual.id, 'tal_vez')} className="flex-1 sm:flex-none px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-black font-black rounded-xl text-xs cursor-pointer transition">🟡 Tal vez</button>
                           <button onClick={() => setDisponibilidadBolo(boloActual.id, 'no')} className="flex-1 sm:flex-none px-4 py-2.5 bg-rose-500 hover:bg-rose-400 text-white font-black rounded-xl text-xs cursor-pointer transition">🔴 No puedo</button>
                         </div>
-                        {(esAdmin || String(boloActual.organizadorId ?? boloActual.creadoPorId ?? '') === String(usuarioActual.id)) && !esPerfilExtra && (
-                          <section className="rounded-2xl border border-amber-400/30 bg-amber-400/[0.06] p-4 text-left space-y-3">
-                            <div className="flex items-center justify-between gap-3">
-                              <h4 className="font-black text-amber-300 text-xs uppercase tracking-wider">⏳ Pendientes de votar</h4>
-                              <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-black text-amber-200">
-                                {miembros.filter(m => !['puedo', 'tal_vez', 'no'].includes(m.disponibilidadBolos?.[boloActual.id]?.estado) && !(boloActual.desconvocados || []).map(String).includes(String(m.id))).length}
-                              </span>
-                            </div>
-                            <div className="flex flex-wrap gap-2">
-                              {miembros.filter(m => !['puedo', 'tal_vez', 'no'].includes(m.disponibilidadBolos?.[boloActual.id]?.estado) && !(boloActual.desconvocados || []).map(String).includes(String(m.id))).map(m => (
-                                <span key={m.id} className="rounded-lg border border-amber-400/20 bg-black/30 px-3 py-2 text-xs font-semibold text-zinc-200">
-                                  {m.nombre}
-                                  {m.cuerda && <span className="ml-1.5 text-[10px] text-zinc-500">· {m.cuerda}</span>}
-                                </span>
-                              ))}
-                            </div>
-                          </section>
-                        )}
                       </div>
                     );
                   }
@@ -4611,12 +4967,10 @@ export default function CharangaSaraoApp() {
                   const estadosRespondidos = new Set(['puedo', 'tal_vez', 'no']);
                   const pendientesDeVotar = miembros.filter(m =>
                     !estadosRespondidos.has(m.disponibilidadBolos?.[boloActual.id]?.estado) &&
-                    !idsDesconvocados.includes(String(m.id))
+                    !(boloActual.desconvocados || []).map(String).includes(String(m.id))
                   );
                   const puedeVerPendientes = Boolean(
-                    esAdmin || (
-                      String(boloActual.organizadorId ?? boloActual.creadoPorId ?? '') === String(usuarioActual.id)
-                    )
+                    esAdmin || String(boloActual.organizadorId ?? boloActual.creadoPorId ?? '') === String(usuarioActual.id)
                   );
                   const musicosExtras = boloActual.musicosExtras || [];
                   const vestuarioActual = OPCIONES_VESTUARIO.find(v => v.id === boloActual.vestuario) || OPCIONES_VESTUARIO[0];
@@ -4633,8 +4987,8 @@ export default function CharangaSaraoApp() {
                               </span>
                             )}
                             {miDispo ? (
-                              <span className="text-xs font-bold text-green-400 bg-green-500/10 px-3 py-1 rounded-full uppercase">
-                                Tu estado: <strong className="uppercase">{miDispo.estado.replace('_', ' ')}</strong> {miDispo.instrumento && `(${miDispo.instrumento})`}
+                              <span className={`text-xs font-bold px-3 py-1 rounded-full uppercase ${confMiDispo.color} ${confMiDispo.bg}`}>
+                                Tu estado: <strong className="uppercase">{miDispo.estado.replace('_', ' ')}</strong> {miDispo.instrumento && `· ${miDispo.instrumento}`}
                               </span>
                             ) : <span className="text-xs font-bold text-rose-300 bg-rose-500/10 px-3 py-1 rounded-full uppercase">Vista de administración</span>}
                           </div>
@@ -4682,20 +5036,61 @@ export default function CharangaSaraoApp() {
                               </button>
                             </>
                           )}
-                          {miDispo && !esAdmin && !esPerfilExtra && (
+                          {miDispo?.estado === 'puedo' && !esEnsayoActual && !esPerfilExtra && (usuarioActual.instrumentos || []).length > 1 && (
                             <button
+                              type="button"
                               onClick={() => {
                                 setInstrumentoElegidoBolo(miDispo.instrumento || usuarioActual.instrumentos?.[0] || '');
                                 setBoloDisponibilidadAbiertoId(boloActual.id);
                               }}
                               className="text-xs bg-zinc-800 hover:bg-zinc-700 text-zinc-300 px-3 py-2 rounded-xl transition"
                             >
-                              🔄 Cambiar asistencia
+                              🎷 Cambiar instrumento
                             </button>
                           )}
 
                         </div>
                       </div>
+
+                      {miDispo?.estado === 'puedo' && !esEnsayoActual && !esPerfilExtra && (usuarioActual.instrumentos || []).length > 1 && boloDisponibilidadAbiertoId === boloActual.id && (
+                        <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4 md:p-5 space-y-4 md:space-y-0 md:flex md:items-center md:justify-between md:gap-8">
+                          <div className="min-w-0 flex-1">
+                            <h4 className="text-sm md:text-base font-black text-emerald-300">Cambiar instrumento para este bolo</h4>
+                            <p className="text-xs md:text-sm text-zinc-400 mt-1">Este cambio solo afecta a esta actuación. Tus instrumentos habituales no se modificarán.</p>
+                          </div>
+                          <div className="w-full md:w-auto md:min-w-[18rem] md:max-w-sm">
+                            <label className="text-xs text-zinc-300 block mb-1.5 font-bold">Instrumento con el que tocarás</label>
+                            <select
+                              value={instrumentoElegidoBolo || miDispo.instrumento || usuarioActual.instrumentos[0]}
+                              onChange={e => setInstrumentoElegidoBolo(e.target.value)}
+                              className="w-full bg-black border border-emerald-500/50 text-emerald-200 rounded-xl p-3 md:p-2.5 text-sm font-bold"
+                            >
+                              {usuarioActual.instrumentos.map(inst => (
+                                <option key={inst} value={inst}>{inst}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="flex flex-col sm:flex-row md:flex-col lg:flex-row gap-2 md:shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void setDisponibilidadBolo(boloActual.id, 'puedo', instrumentoElegidoBolo || miDispo.instrumento || usuarioActual.instrumentos[0]);
+                              }}
+                              disabled={!instrumentoElegidoBolo || instrumentoElegidoBolo === miDispo.instrumento}
+                              className="rounded-xl bg-emerald-400 px-4 py-2 text-xs font-black text-black transition hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              Guardar instrumento
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setBoloDisponibilidadAbiertoId(null)}
+                              className="rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2 text-xs font-bold text-zinc-300 hover:bg-zinc-800"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        </div>
+                      )}
 
                       {!esEnsayoActual && puedeGestionarExtras && (
                         <div className="bg-gradient-to-r from-amber-500/10 to-zinc-900 border border-amber-500/30 rounded-2xl p-4 flex flex-col sm:flex-row justify-between items-center gap-3">
@@ -4994,31 +5389,16 @@ export default function CharangaSaraoApp() {
                         <section className="rounded-2xl border border-amber-400/30 bg-amber-400/[0.06] p-4 space-y-3">
                           <div className="flex items-center justify-between gap-3 flex-wrap">
                             <div>
-                              <h4 className="font-black text-amber-300 text-xs uppercase tracking-wider">
-                                ⏳ Pendientes de votar
-                              </h4>
-                              <p className="mt-1 text-[10px] text-zinc-400">
-                                Se actualiza automáticamente cuando un músico responde.
-                              </p>
+                              <h4 className="font-black text-amber-300 text-xs uppercase tracking-wider">⏳ Pendientes de votar</h4>
+                              <p className="mt-1 text-[10px] text-zinc-400">Se actualiza automáticamente cuando un músico responde.</p>
                             </div>
-                            <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-black text-amber-200">
-                              {pendientesDeVotar.length} pendientes
-                            </span>
+                            <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-black text-amber-200">{pendientesDeVotar.length} pendientes</span>
                           </div>
-                          {pendientesDeVotar.length > 0 ? (
+                          {pendientesDeVotar.length ? (
                             <div className="flex flex-wrap gap-2">
-                              {pendientesDeVotar.map(m => (
-                                <span key={m.id} className="rounded-lg border border-amber-400/20 bg-black/30 px-3 py-2 text-xs font-semibold text-zinc-200">
-                                  {m.nombre}
-                                  {m.cuerda && <span className="ml-1.5 text-[10px] text-zinc-500">· {m.cuerda}</span>}
-                                </span>
-                              ))}
+                              {pendientesDeVotar.map(m => <span key={m.id} className="rounded-lg border border-amber-400/20 bg-black/30 px-3 py-2 text-xs font-semibold text-zinc-200">{m.nombre}{m.cuerda && <span className="ml-1.5 text-[10px] text-zinc-500">· {m.cuerda}</span>}</span>)}
                             </div>
-                          ) : (
-                            <p className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-3 py-3 text-xs font-bold text-emerald-300">
-                              ¡Toda la plantilla ha votado!
-                            </p>
-                          )}
+                          ) : <p className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-3 py-3 text-xs font-bold text-emerald-300">¡Toda la plantilla ha votado!</p>}
                         </section>
                       )}
 
@@ -5038,8 +5418,9 @@ export default function CharangaSaraoApp() {
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
                             {dispoPuedo.map(m => {
-                              const conf = CONFIG_CUERDAS[m.cuerda] || CONFIG_CUERDAS['Saxos'];
                               const dispM = m.disponibilidadBolos?.[boloActual.id];
+                              const cuerdaInstrumento = INSTRUMENTOS_DISPONIBLES.find(i => i.nombre === dispM?.instrumento)?.cuerda || m.cuerda;
+                              const conf = CONFIG_CUERDAS[cuerdaInstrumento] || CONFIG_CUERDAS['Saxos'];
                               const puedeGestionarEste = puedeEliminarAsistencia(m.cuerda);
 
                               return (
@@ -5048,10 +5429,10 @@ export default function CharangaSaraoApp() {
                                     <div className="flex items-start justify-between gap-3 min-w-0">
                                       <div className="min-w-0 flex-1">
                                       <span className="text-[9px] font-black uppercase px-1.5 py-0.2 rounded" style={{ backgroundColor: conf.dot + '22', color: conf.dot }}>
-                                        {m.cuerda}
+                                        {cuerdaInstrumento}
                                       </span>
                                       <p className="font-bold text-sm text-zinc-100 mt-1 break-words">{m.nombre}</p>
-                                      <p className="text-xs text-emerald-300 font-bold leading-snug break-words">Toca: {dispM?.instrumento || m.instrumentos[0]}</p>
+                                      <p className="text-xs font-bold leading-snug break-words" style={{ color: conf.dot }}>Toca: {dispM?.instrumento || m.instrumentos[0]}</p>
                                     </div>
                                     <div className="flex flex-col items-end gap-1.5 shrink-0">
                                       <div className="flex items-center justify-end gap-1">
@@ -5235,6 +5616,54 @@ export default function CharangaSaraoApp() {
                 <p className="text-xs text-zinc-500 text-center py-6">Pincha en cualquier bolo o ensayo dentro del calendario scrolleable para abrir su ficha completa.</p>
               )}
 
+            </div>
+          </div>
+        )}
+
+
+        {/* SELECTOR ENTRE BOLOS Y VACACIONES PARA EDITAR / BORRAR */}
+        {showModalSelectorGestion && esGestorBolos && (
+          <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-[65]">
+            <div className="bg-zinc-900 border border-emerald-500/30 rounded-3xl p-5 sm:p-6 max-w-sm w-full shadow-2xl">
+              <h3 className="text-lg font-black text-white mb-1">{accionGestionCalendario === "editar" ? "¿Qué quieres editar?" : "¿Qué quieres borrar?"}</h3>
+              <p className="text-xs text-zinc-400 mb-4">Hay bolos y vacaciones registrados en el calendario.</p>
+              <div className="space-y-2">
+                <button type="button" onClick={() => { setShowModalSelectorGestion(false); if (accionGestionCalendario === "editar") { setBoloEditandoId(null); setShowModalEditarBolos(true); } else setShowModalEliminarBolos(true); }} className="w-full rounded-xl bg-amber-500/15 border border-amber-500/30 p-3 text-left text-sm font-bold text-amber-300">{accionGestionCalendario === "editar" ? "Editar bolos y ensayos" : "Borrar bolos y ensayos"}</button>
+                <button type="button" onClick={() => { setShowModalSelectorGestion(false); setShowModalGestionVacaciones(true); }} className="w-full rounded-xl bg-red-500/15 border border-red-500/30 p-3 text-left text-sm font-bold text-red-300">{accionGestionCalendario === "editar" ? "Editar vacaciones" : "Borrar vacaciones"}</button>
+              </div>
+              <button type="button" onClick={() => setShowModalSelectorGestion(false)} className="mt-3 w-full rounded-xl bg-zinc-800 p-3 text-sm font-bold text-zinc-300">Cancelar</button>
+            </div>
+          </div>
+        )}
+
+        {/* GESTIÓN DE VACACIONES */}
+        {showModalGestionVacaciones && usuarioActual?.id && (
+          <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-[65]">
+            <div className="bg-zinc-900 border border-red-500/40 rounded-3xl p-5 sm:p-6 max-w-md w-full shadow-2xl max-h-[85vh] overflow-y-auto">
+              <h3 className="text-lg font-black text-white mb-1">{accionGestionCalendario === "gestionar" ? "Mis vacaciones" : accionGestionCalendario === "editar" ? "Editar vacaciones" : "Borrar vacaciones"}</h3>
+              <p className="text-xs text-zinc-400 mb-4">Solo tú puedes modificar o eliminar tus periodos. Tu cuerda podrá consultarlos.</p>
+              {accionGestionCalendario === "gestionar" && (
+                <button type="button" onClick={() => { setShowModalGestionVacaciones(false); abrirModalVacaciones(''); }} className="w-full mb-3 rounded-xl bg-red-500/15 border border-red-500/30 p-3 text-sm font-bold text-red-300">+ Añadir vacaciones</button>
+              )}
+              <div className="space-y-2">
+                {vacaciones.filter(v => String(v.usuarioId) === String(usuarioActual?.id)).length === 0 ? (
+                  <p className="text-xs text-zinc-500 text-center py-4">Todavía no tienes vacaciones registradas.</p>
+                ) : vacaciones.filter(v => String(v.usuarioId) === String(usuarioActual?.id)).map(v => (
+                  <div key={v.id} className="p-3 bg-zinc-950 rounded-2xl border border-zinc-800 flex items-center justify-between gap-3 text-xs">
+                    <div className="min-w-0">
+                      <p className="font-bold text-white">{v.nombre || "Músico"}</p>
+                      <p className="text-zinc-400">{v.fechaInicio} — {v.fechaFin}</p>
+                    </div>
+                    {accionGestionCalendario !== "borrar" && (
+                      <button type="button" onClick={() => abrirEdicionVacaciones(v)} className="shrink-0 rounded-xl bg-amber-500/20 px-3 py-2 font-bold text-amber-300">Editar</button>
+                    )}
+                    {accionGestionCalendario !== "editar" && (
+                      <button type="button" onClick={() => eliminarVacaciones(v.id)} className="shrink-0 rounded-xl bg-red-500/20 px-3 py-2 font-bold text-red-300">Borrar</button>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <button type="button" onClick={() => setShowModalGestionVacaciones(false)} className="mt-4 w-full rounded-xl bg-zinc-800 p-3 text-sm font-bold text-zinc-300">Cerrar</button>
             </div>
           </div>
         )}
@@ -5708,6 +6137,50 @@ export default function CharangaSaraoApp() {
           </div>
         )}
 
+        {/* SELECTOR DE ACCIONES DEL CALENDARIO */}
+        {showModalAccionesFecha && (
+          <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-[65]">
+            <div className="bg-zinc-900 border border-emerald-500/30 rounded-3xl p-5 sm:p-6 max-w-sm w-full shadow-2xl">
+              <h3 className="text-lg font-black text-white">¿Qué quieres añadir?</h3>
+              <p className="text-xs text-zinc-400 mt-1 mb-4">Fecha seleccionada: {fechaAccionesSeleccionada}</p>
+              <div className="grid grid-cols-1 gap-2">
+                {esGestorBolos && (
+                  <>
+                    <button type="button" onClick={() => elegirAccionFecha('confirmado')} className="w-full rounded-xl bg-green-500/15 border border-green-500/30 p-3 text-left text-sm font-bold text-green-300">Añadir bolo</button>
+                    <button type="button" onClick={() => elegirAccionFecha('ensayo')} className="w-full rounded-xl bg-cyan-500/15 border border-cyan-500/30 p-3 text-left text-sm font-bold text-cyan-300">Añadir ensayo</button>
+                    <button type="button" onClick={() => elegirAccionFecha('presupuestado')} className="w-full rounded-xl bg-amber-500/15 border border-amber-500/30 p-3 text-left text-sm font-bold text-amber-300">Añadir presupuesto</button>
+                  </>
+                )}
+                <button type="button" onClick={() => elegirAccionFecha('vacaciones')} className="w-full rounded-xl bg-red-500/15 border border-red-500/30 p-3 text-left text-sm font-bold text-red-300">Añadir vacaciones</button>
+              </div>
+              <button type="button" onClick={() => setShowModalAccionesFecha(false)} className="mt-3 w-full rounded-xl bg-zinc-800 p-3 text-sm font-bold text-zinc-300">Cancelar</button>
+            </div>
+          </div>
+        )}
+
+        {/* MODAL DE VACACIONES */}
+        {showModalVacaciones && (
+          <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-[70]">
+            <div className="bg-zinc-900 border border-red-500/40 rounded-3xl p-5 sm:p-6 max-w-md w-full shadow-2xl">
+              <h3 className="text-lg font-black text-white mb-1">{vacacionEditandoId ? "Editar vacaciones" : "Añadir vacaciones"}</h3>
+              <p className="text-xs text-zinc-400 mb-4">Se mostrarán en rojo únicamente para ti y los músicos de tu cuerda.</p>
+              <form onSubmit={guardarVacaciones} className="space-y-3">
+                <label className="block text-xs text-zinc-300 font-bold">Desde
+                  <input type="date" required value={fechaInicioVacaciones} onChange={e => setFechaInicioVacaciones(e.target.value)} className="mt-1 w-full rounded-xl bg-zinc-800 border border-zinc-700 p-3 text-white"/>
+                </label>
+                <label className="block text-xs text-zinc-300 font-bold">Hasta
+                  <input type="date" required value={fechaFinVacaciones} onChange={e => setFechaFinVacaciones(e.target.value)} className="mt-1 w-full rounded-xl bg-zinc-800 border border-zinc-700 p-3 text-white"/>
+                </label>
+                <div className="flex gap-2 pt-2">
+                  <button type="button" onClick={() => { setShowModalVacaciones(false); setVacacionEditandoId(null); }} className="flex-1 rounded-xl bg-zinc-800 p-3 text-white font-bold">Cancelar</button>
+                  <button type="submit" className="flex-1 rounded-xl bg-red-500 p-3 text-white font-black">{vacacionEditandoId ? "Guardar cambios" : "Guardar vacaciones"}</button>
+                </div>
+              </form>
+
+            </div>
+          </div>
+        )}
+
         {/* MODAL AÑADIR DESDE EL CALENDARIO */}
         {showModalBolo && esGestorBolos && (
           <div className="sarao-bolo-modal-overlay fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
@@ -5748,6 +6221,8 @@ export default function CharangaSaraoApp() {
                   repertorio: esEns ? nuevoRepertorioEnsayo.trim() : '',
                   presupuesto: esEns ? 0 : (parseFloat(nuevoPresupuestoBolo) || 0),
                   conFactura: esEns ? false : nuevoConFacturaBolo,
+                  facturaEmitida: false,
+                  facturaCobrada: false,
                   vestuario: 'Por definir',
                   estadoBolo: tipoCreacionEvento,
                   organizadorId: usuarioActual.id,
