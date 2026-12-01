@@ -294,6 +294,9 @@ export default function CharangaSaraoApp() {
   const [nuevaTareaBolo, setNuevaTareaBolo] = useState('');
   const [responsableTareaBolo, setResponsableTareaBolo] = useState('');
   const [boloDisponibilidadAbiertoId, setBoloDisponibilidadAbiertoId] = useState(null);
+  const [usuariosConPushActivo, setUsuariosConPushActivo] = useState([]);
+  const [cargandoEstadoNotificaciones, setCargandoEstadoNotificaciones] = useState(false);
+  const [actualizadoEstadoNotificaciones, setActualizadoEstadoNotificaciones] = useState(null);
   const [mostrarEncuestaDisponibilidad, setMostrarEncuestaDisponibilidad] = useState(false);
   const [encuestaEvaluadaUsuarioId, setEncuestaEvaluadaUsuarioId] = useState(null);
   const [mesIndexActivo, setMesIndexActivo] = useState(0);
@@ -577,9 +580,22 @@ export default function CharangaSaraoApp() {
   const abrirNotificacion = async notificacion => {
     if (!notificacion.leida) await marcarNotificacionLeida(notificacion, true);
     setNotificacionesAbiertas(false);
-    if (notificacion.boloId) seleccionarBolo(notificacion.boloId);
-    else if (notificacion.destino === 'calendario') seleccionarPestanaInferior('bolos');
-    else seleccionarPestanaInferior(notificacion.destino || 'bolos');
+    if (notificacion.boloId) {
+      seleccionarBolo(notificacion.boloId);
+    } else if (notificacion.destino === 'calendario') {
+      const fechaDestino = String(notificacion.fechaInicio || notificacion.fechaFin || '');
+      const coincidenciaFecha = fechaDestino.match(/^(\d{4})-(\d{2})-/);
+      if (coincidenciaFecha) {
+        const anio = Number(coincidenciaFecha[1]);
+        const mes = Number(coincidenciaFecha[2]) - 1;
+        const indiceMes = MESES_PERMITIDOS.findIndex(item => item.anio === anio && item.mes === mes);
+        if (indiceMes !== -1) setMesIndexActivo(indiceMes);
+      }
+      setBoloSeleccionadoId(null);
+      seleccionarPestanaInferior('bolos');
+    } else {
+      seleccionarPestanaInferior(notificacion.destino || 'bolos');
+    }
   };
 
   const enviarNotificacionAUsuarios = async ({ titulo, mensaje }) => {
@@ -752,6 +768,32 @@ export default function CharangaSaraoApp() {
 
   // ROLES Y PERMISOS
   const esAdmin = usuarioActual?.roles?.includes('admin');
+
+  const cargarEstadoNotificaciones = async () => {
+    setCargandoEstadoNotificaciones(true);
+    try {
+      const snapshot = await getDocs(collection(db, 'tokens_notificaciones'));
+      const idsActivos = [...new Set(snapshot.docs
+        .filter(docSnap => {
+          const data = docSnap.data() || {};
+          return typeof data.token === 'string' && data.token.trim() && data.userId != null;
+        })
+        .map(docSnap => String(docSnap.data().userId))
+      )];
+      setUsuariosConPushActivo(idsActivos);
+      setActualizadoEstadoNotificaciones(new Date().toISOString());
+    } catch (error) {
+      console.error('No se pudo consultar el estado de las notificaciones:', error);
+      alert('No se pudo cargar el estado de las notificaciones. Comprueba los permisos de Firestore.');
+    } finally {
+      setCargandoEstadoNotificaciones(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!esAdmin || pestañaActiva !== 'admin' || seccionAdminActiva !== 'notificaciones') return;
+    void cargarEstadoNotificaciones();
+  }, [esAdmin, pestañaActiva, seccionAdminActiva]);
 
   const ROLES_CUERDAS_VAC = ['cuerda_percusion', 'cuerda_trompetas', 'cuerda_saxos', 'cuerda_trombones', 'cuerda_tuba'];
   const rolesCuerdaUsuario = (usuarioActual?.roles || []).filter(r => ROLES_CUERDAS_VAC.includes(r));
@@ -2566,10 +2608,10 @@ const eliminarVacaciones = async (vacacionId) => {
     setBoloSeleccionadoId(boloId);
     setPestañaActiva('bolos');
     setInstrumentoElegidoBolo(disponibilidad?.instrumento || usuarioActual.instrumentos?.[0] || '');
+    // Permite reabrir la disponibilidad de cualquier actuación confirmada,
+    // incluso si el músico ya había respondido anteriormente.
     setBoloDisponibilidadAbiertoId(
-      !esPerfilExtra &&
-      bolo.estadoBolo !== 'presupuestado' &&
-      (!disponibilidad?.estado || disponibilidad.estado === 'no')
+      !esPerfilExtra && bolo.estadoBolo !== 'presupuestado'
         ? boloId
         : null
     );
@@ -3722,11 +3764,12 @@ const eliminarVacaciones = async (vacacionId) => {
                   </button>
                 </div>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
                 {[
                   { id: 'resumen', label: 'Resumen', icon: BarChart3, desc: 'Estadísticas y ajustes' },
                   { id: 'clientes', label: 'Cartera de clientes', icon: Users, desc: 'CRM y contactos' },
                   { id: 'alertas', label: 'Centro de alertas', icon: AlertCircle, desc: 'Incidencias por bolo' },
+                  { id: 'notificaciones', label: 'Notificaciones push', icon: Bell, desc: 'Estado por músico' },
                   { id: 'plantilla', label: 'Plantilla de músicos', icon: Users, desc: 'Músicos y permisos' }
                 ].map(item => {
                   const Icon = item.icon;
@@ -4309,6 +4352,50 @@ const eliminarVacaciones = async (vacacionId) => {
               </div>
             )}
             <p className="text-[10px] leading-relaxed text-zinc-500">Las alertas se calculan automáticamente con los datos guardados. No modifican actuaciones ni envían notificaciones por sí solas.</p>
+          </section>
+        )}
+
+        {/* REVISIÓN DE NOTIFICACIONES PUSH · SOLO ADMINISTRACIÓN */}
+        {pestañaActiva === 'admin' && esAdmin && seccionAdminActiva === 'notificaciones' && (
+          <section data-sarao-section="notificaciones" className="mx-auto max-w-5xl space-y-5">
+            <div className="relative overflow-hidden rounded-3xl border border-emerald-400/20 bg-gradient-to-br from-[#0b1711] via-zinc-950 to-[#101713] p-5 sm:p-7">
+              <div className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full bg-emerald-400/10 blur-3xl" />
+              <div className="relative flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <span className="text-[9px] font-black uppercase tracking-[0.2em] text-emerald-300">Control de dispositivos · Sarao</span>
+                  <h2 className="mt-2 text-3xl text-white sm:text-4xl" style={{ fontFamily: "'Bangers', cursive, sans-serif" }}>Revisión de notificaciones</h2>
+                  <p className="mt-1 max-w-xl text-xs leading-relaxed text-zinc-400">Consulta qué músicos tienen al menos un dispositivo registrado para recibir notificaciones push.</p>
+                </div>
+                <button type="button" onClick={cargarEstadoNotificaciones} disabled={cargandoEstadoNotificaciones} className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-4 py-3 text-xs font-black text-emerald-200 hover:bg-emerald-400/20 disabled:opacity-50">
+                  <Undo2 className={`h-4 w-4 ${cargandoEstadoNotificaciones ? 'animate-spin' : ''}`} /> {cargandoEstadoNotificaciones ? 'Actualizando…' : 'Actualizar estado'}
+                </button>
+              </div>
+              <div className="relative mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <div className="rounded-2xl border border-emerald-400/20 bg-black/30 p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-zinc-500">Activadas</p><p className="mt-1 text-2xl font-black text-emerald-300">{miembros.filter(m => !m.roles?.includes('extra') && usuariosConPushActivo.includes(String(m.id ?? m.nombre))).length}</p></div>
+                <div className="rounded-2xl border border-rose-400/20 bg-black/30 p-3"><p className="text-[9px] font-bold uppercase tracking-wider text-zinc-500">No activadas</p><p className="mt-1 text-2xl font-black text-rose-300">{miembros.filter(m => !m.roles?.includes('extra') && !usuariosConPushActivo.includes(String(m.id ?? m.nombre))).length}</p></div>
+                <div className="col-span-2 rounded-2xl border border-white/10 bg-black/30 p-3 sm:col-span-1"><p className="text-[9px] font-bold uppercase tracking-wider text-zinc-500">Última consulta</p><p className="mt-1 text-xs font-bold text-white">{actualizadoEstadoNotificaciones ? new Date(actualizadoEstadoNotificaciones).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) : 'Pendiente'}</p></div>
+              </div>
+            </div>
+            {cargandoEstadoNotificaciones && usuariosConPushActivo.length === 0 ? (
+              <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-8 text-center text-xs text-zinc-400">Consultando dispositivos registrados…</div>
+            ) : (
+              <div className="overflow-hidden rounded-3xl border border-zinc-800 bg-zinc-900/70">
+                <div className="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3"><h3 className="text-sm font-black text-white">Estado por músico</h3><span className="text-[10px] text-zinc-500">{miembros.filter(m => !m.roles?.includes('extra')).length} músicos</span></div>
+                <div className="divide-y divide-zinc-800/80">
+                  {miembros.filter(m => !m.roles?.includes('extra')).slice().sort((a, b) => String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es')).map(m => {
+                    const activo = usuariosConPushActivo.includes(String(m.id ?? m.nombre));
+                    return (
+                      <div key={m.id ?? m.nombre} className="flex items-center justify-between gap-3 px-4 py-3">
+                        <div className="min-w-0"><p className="truncate text-xs font-black text-white">{m.nombre}</p><p className="mt-0.5 truncate text-[10px] text-zinc-500">{m.instrumentos?.join(', ') || m.instrumento || 'Instrumento sin indicar'} · {m.cuerda || 'Sin cuerda'}</p></div>
+                        <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[9px] font-black uppercase ${activo ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300' : 'border-rose-400/30 bg-rose-400/10 text-rose-300'}`}>{activo ? 'Activadas' : 'No activadas'}</span>
+                      </div>
+                    );
+                  })}
+                  {miembros.filter(m => !m.roles?.includes('extra')).length === 0 && <p className="p-6 text-center text-xs text-zinc-500">No hay músicos registrados.</p>}
+                </div>
+              </div>
+            )}
+            <p className="text-[10px] leading-relaxed text-zinc-500">El estado se determina por la existencia de un token push válido en Firebase. Si una persona usa varios dispositivos, aparecerá como activada cuando al menos uno esté registrado. La lista se actualiza al entrar en esta sección o al pulsar «Actualizar estado».</p>
           </section>
         )}
 
@@ -6801,7 +6888,7 @@ const eliminarVacaciones = async (vacacionId) => {
               <div className="flex items-start justify-between gap-3 mb-4">
                 <div>
                   <p className={`text-[10px] font-black uppercase tracking-wider ${boloActual.estadoBolo === 'ensayo' ? 'text-cyan-400' : 'text-amber-400'}`}>
-                    {boloActual.estadoBolo === 'ensayo' ? 'Asistencia al ensayo' : 'Confirma tu asistencia'}
+                    {boloActual.estadoBolo === 'ensayo' ? 'Asistencia al ensayo' : (usuarioActual.disponibilidadBolos?.[boloActual.id]?.estado ? 'Modifica tu disponibilidad' : 'Confirma tu asistencia')}
                   </p>
                   <h3 className="text-2xl font-black text-white mt-1">{boloActual.lugar}</h3>
                   <p className="text-xs text-zinc-400 mt-1">{boloActual.fecha} · {boloActual.horaInicio || 'Hora por definir'}</p>
@@ -6829,7 +6916,10 @@ const eliminarVacaciones = async (vacacionId) => {
                 </div>
               )}
 
-              <p className="text-xs text-zinc-400 mb-3">Indica tu disponibilidad para este evento:</p>
+              {usuarioActual.disponibilidadBolos?.[boloActual.id]?.estado && (
+                <p className="mb-3 rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-xs text-zinc-300">Tu respuesta actual: <strong className="text-white">{{ puedo: 'Puedo', tal_vez: 'Tal vez', no: 'No puedo' }[usuarioActual.disponibilidadBolos[boloActual.id].estado] || 'Sin respuesta'}</strong></p>
+              )}
+              <p className="text-xs text-zinc-400 mb-3">Selecciona tu nueva disponibilidad para este evento:</p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <button
                   type="button"
