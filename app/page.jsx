@@ -581,7 +581,7 @@ export default function CharangaSaraoApp() {
       seleccionarBolo(notificacion.boloId);
     } else if (notificacion.destino === 'calendario') {
       const fechaDestino = String(notificacion.fechaInicio || notificacion.fechaFin || '');
-      const coincidenciaFecha = fechaDestino.match(/^(\\d{4})-(\\d{2})-/);
+      const coincidenciaFecha = fechaDestino.match(/^(\d{4})-(\d{2})-/);
       if (coincidenciaFecha) {
         const anio = Number(coincidenciaFecha[1]);
         const mes = Number(coincidenciaFecha[2]) - 1;
