@@ -5089,7 +5089,7 @@ const eliminarVacaciones = async (vacacionId) => {
                               </button>
                             </>
                           )}
-                          {!esEnsayoActual && boloActual.estadoBolo === 'confirmado' && !esPerfilExtra && !esAdmin && (
+                          {!esEnsayoActual && boloActual.estadoBolo === 'confirmado' && !esPerfilExtra && (
                             <button type="button" onClick={() => { setInstrumentoElegidoBolo(miDispo?.instrumento || usuarioActual.instrumentos?.[0] || ''); setBoloEditarDisponibilidadId(boloActual.id); }} className="text-xs bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 px-3 py-2 rounded-xl transition font-bold"><Edit3 className="mr-1 inline h-3.5 w-3.5"/> Modificar disponibilidad</button>
                           )}
                           {miDispo?.estado === 'puedo' && !esEnsayoActual && !esPerfilExtra && (usuarioActual.instrumentos || []).length > 1 && (
