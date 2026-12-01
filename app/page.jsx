@@ -286,6 +286,9 @@ export default function CharangaSaraoApp() {
   const [historialEstados, setHistorialEstados] = useState([]);
   const [usuarioActual, setUsuarioActual] = useState(null);
   const [notificacionesPersonales, setNotificacionesPersonales] = useState([]);
+  const [estadoNotificacionesAdmin, setEstadoNotificacionesAdmin] = useState([]);
+  const [cargandoNotificacionesAdmin, setCargandoNotificacionesAdmin] = useState(false);
+  const [errorNotificacionesAdmin, setErrorNotificacionesAdmin] = useState('');
   const [filtroNotificaciones, setFiltroNotificaciones] = useState('todas');
   const [notificacionesAbiertas, setNotificacionesAbiertas] = useState(false);
   const [pestañaActiva, setPestañaActiva] = useState('landing');
@@ -294,6 +297,7 @@ export default function CharangaSaraoApp() {
   const [nuevaTareaBolo, setNuevaTareaBolo] = useState('');
   const [responsableTareaBolo, setResponsableTareaBolo] = useState('');
   const [boloDisponibilidadAbiertoId, setBoloDisponibilidadAbiertoId] = useState(null);
+  const [boloEditarDisponibilidadId, setBoloEditarDisponibilidadId] = useState(null);
   const [mostrarEncuestaDisponibilidad, setMostrarEncuestaDisponibilidad] = useState(false);
   const [encuestaEvaluadaUsuarioId, setEncuestaEvaluadaUsuarioId] = useState(null);
   const [mesIndexActivo, setMesIndexActivo] = useState(0);
@@ -540,6 +544,36 @@ export default function CharangaSaraoApp() {
       alert('No se pudieron guardar los cambios de clientes. Comprueba la conexión.');
       return false;
     }
+  };
+
+  const cargarEstadoNotificacionesAdmin = async () => {
+    if (!esAdmin) return;
+    setCargandoNotificacionesAdmin(true);
+    setErrorNotificacionesAdmin('');
+    try {
+      const [tokensSnapshot, suscripcionesSnapshot] = await Promise.all([
+        getDocs(collection(db, 'tokens_notificaciones')),
+        getDocs(collection(db, 'push_subscriptions'))
+      ]);
+      const porUsuario = new Map();
+      [...tokensSnapshot.docs, ...suscripcionesSnapshot.docs].forEach(docSnap => {
+        const data = docSnap.data() || {};
+        const userId = String(data.userId ?? '');
+        if (!userId) return;
+        const actual = porUsuario.get(userId) || { dispositivos: 0, ultimaActualizacion: null };
+        actual.dispositivos += 1;
+        const fecha = data.updatedAt || data.createdAt || null;
+        if (fecha && (!actual.ultimaActualizacion || new Date(fecha) > new Date(actual.ultimaActualizacion))) actual.ultimaActualizacion = fecha;
+        porUsuario.set(userId, actual);
+      });
+      setEstadoNotificacionesAdmin(miembros.filter(m => m.tipoPerfil !== 'extra').map(m => ({
+        id: String(m.id ?? m.nombre), nombre: m.nombre || 'Músico sin nombre', cuerda: m.cuerda || 'Sin cuerda',
+        ...(porUsuario.get(String(m.id ?? m.nombre)) || { dispositivos: 0, ultimaActualizacion: null })
+      })).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')));
+    } catch (error) {
+      console.error('No se pudo consultar el estado de las notificaciones:', error);
+      setErrorNotificacionesAdmin('No se pudo consultar el estado de las notificaciones. Comprueba los permisos de Firebase y vuelve a intentarlo.');
+    } finally { setCargandoNotificacionesAdmin(false); }
   };
 
   const guardarNotificacionesBandeja = async ({ titulo, mensaje, tipo = 'general', destinatarios = null, destino = 'bolos', boloId = null, fechaInicio = null, fechaFin = null }) => {
@@ -950,9 +984,8 @@ export default function CharangaSaraoApp() {
     const usuarioActualizado = { ...usuarioActual, disponibilidadBolos: nuevaDispUsuario };
     setUsuarioActual(usuarioActualizado);
     localStorage.setItem('sarao_usuario_actual', JSON.stringify(usuarioActualizado));
-    if (boloDisponibilidadAbiertoId === boloId) {
-      setBoloDisponibilidadAbiertoId(null);
-    }
+    if (boloDisponibilidadAbiertoId === boloId) setBoloDisponibilidadAbiertoId(null);
+    if (boloEditarDisponibilidadId === boloId) setBoloEditarDisponibilidadId(null);
 
     let listaActualizada = [...miembros];
     const index = listaActualizada.findIndex(
@@ -3722,17 +3755,18 @@ const eliminarVacaciones = async (vacacionId) => {
                   </button>
                 </div>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
                 {[
                   { id: 'resumen', label: 'Resumen', icon: BarChart3, desc: 'Estadísticas y ajustes' },
                   { id: 'clientes', label: 'Cartera de clientes', icon: Users, desc: 'CRM y contactos' },
                   { id: 'alertas', label: 'Centro de alertas', icon: AlertCircle, desc: 'Incidencias por bolo' },
-                  { id: 'plantilla', label: 'Plantilla de músicos', icon: Users, desc: 'Músicos y permisos' }
+                  { id: 'plantilla', label: 'Plantilla de músicos', icon: Users, desc: 'Músicos y permisos' },
+                  { id: 'notificaciones', label: 'Notificaciones', icon: Bell, desc: 'Estado push de la plantilla' }
                 ].map(item => {
                   const Icon = item.icon;
                   const activa = seccionAdminActiva === item.id;
                   return (
-                    <button key={item.id} type="button" onClick={() => setSeccionAdminActiva(item.id)}
+                    <button key={item.id} type="button" onClick={() => { setSeccionAdminActiva(item.id); if (item.id === 'notificaciones') void cargarEstadoNotificacionesAdmin(); }}
                       className={`rounded-2xl border p-3 text-left transition ${activa ? 'border-emerald-400/60 bg-emerald-400/15 text-emerald-200' : 'border-zinc-800 bg-black/40 text-zinc-400 hover:border-emerald-400/30 hover:text-white'}`}>
                       <Icon className="h-4 w-4 mb-2" />
                       <span className="block text-xs font-black">{item.label}</span>
@@ -3845,6 +3879,28 @@ const eliminarVacaciones = async (vacacionId) => {
 
 
                 </div>
+              )}
+              {seccionAdminActiva === 'notificaciones' && (
+                <section className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-lg font-black text-white flex items-center gap-2"><Bell className="h-5 w-5 text-emerald-400"/> Revisión de notificaciones push</h3>
+                      <p className="mt-1 text-xs text-zinc-400">Se considera activada cuando el músico tiene al menos un dispositivo registrado para recibir avisos.</p>
+                    </div>
+                    <button type="button" onClick={() => void cargarEstadoNotificacionesAdmin()} disabled={cargandoNotificacionesAdmin} className="rounded-xl bg-zinc-800 px-3 py-2 text-xs font-bold text-white hover:bg-zinc-700 disabled:opacity-50">{cargandoNotificacionesAdmin ? 'Actualizando…' : 'Actualizar estado'}</button>
+                  </div>
+                  {errorNotificacionesAdmin && <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">{errorNotificacionesAdmin}</p>}
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4"><p className="text-[10px] font-black uppercase tracking-wider text-emerald-300">Activadas</p><p className="mt-1 text-3xl font-black text-white">{estadoNotificacionesAdmin.filter(m => m.dispositivos > 0).length}</p></div>
+                    <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4"><p className="text-[10px] font-black uppercase tracking-wider text-rose-300">No activadas</p><p className="mt-1 text-3xl font-black text-white">{estadoNotificacionesAdmin.filter(m => m.dispositivos === 0).length}</p></div>
+                  </div>
+                  {cargandoNotificacionesAdmin && estadoNotificacionesAdmin.length === 0 ? <p className="py-6 text-center text-xs text-zinc-400">Consultando dispositivos registrados…</p> : estadoNotificacionesAdmin.length === 0 ? <p className="py-6 text-center text-xs text-zinc-500">No hay músicos registrados en la plantilla.</p> : (
+                    <div className="overflow-hidden rounded-2xl border border-zinc-800">
+                      {estadoNotificacionesAdmin.map(m => <div key={m.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800/80 bg-black/30 px-4 py-3 last:border-b-0"><div className="min-w-0"><p className="text-sm font-bold text-white">{m.nombre}</p><p className="mt-0.5 text-[10px] text-zinc-500">{m.cuerda}{m.dispositivos > 0 ? ` · ${m.dispositivos} registro(s) de dispositivo` : ''}</p></div><span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-black uppercase ${m.dispositivos > 0 ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : 'border-rose-500/30 bg-rose-500/10 text-rose-300'}`}><span className={`h-1.5 w-1.5 rounded-full ${m.dispositivos > 0 ? 'bg-emerald-400' : 'bg-rose-400'}`}/>{m.dispositivos > 0 ? 'Activadas' : 'No activadas'}</span></div>)}
+                    </div>
+                  )}
+                  <p className="text-[10px] leading-relaxed text-zinc-500">El estado se calcula a partir de los registros activos de Firebase Cloud Messaging y Web Push. Si alguien ha aceptado las notificaciones pero su dispositivo aún no se ha registrado, aparecerá como no activado.</p>
+                </section>
               )}
             </div>
           </div>
@@ -5035,6 +5091,9 @@ const eliminarVacaciones = async (vacacionId) => {
                                 <Trash2 className="w-3.5 h-3.5"/> Quitar Ensayo
                               </button>
                             </>
+                          )}
+                          {!esEnsayoActual && boloActual.estadoBolo === 'confirmado' && !esPerfilExtra && !esAdmin && (
+                            <button type="button" onClick={() => { setInstrumentoElegidoBolo(miDispo?.instrumento || usuarioActual.instrumentos?.[0] || ''); setBoloEditarDisponibilidadId(boloActual.id); }} className="text-xs bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 px-3 py-2 rounded-xl transition font-bold"><Edit3 className="mr-1 inline h-3.5 w-3.5"/> Modificar disponibilidad</button>
                           )}
                           {miDispo?.estado === 'puedo' && !esEnsayoActual && !esPerfilExtra && (usuarioActual.instrumentos || []).length > 1 && (
                             <button
@@ -6795,20 +6854,20 @@ const eliminarVacaciones = async (vacacionId) => {
           </div>
         )}
 
-        {boloDisponibilidadAbiertoId === boloActual?.id && !esPerfilExtra && (
+        {(boloDisponibilidadAbiertoId === boloActual?.id || boloEditarDisponibilidadId === boloActual?.id) && !esPerfilExtra && (
           <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-[60]">
             <div className={`bg-zinc-900 border ${boloActual.estadoBolo === 'ensayo' ? 'border-cyan-400/50' : 'border-amber-500/50'} rounded-3xl p-6 max-w-md w-full shadow-2xl`}>
               <div className="flex items-start justify-between gap-3 mb-4">
                 <div>
                   <p className={`text-[10px] font-black uppercase tracking-wider ${boloActual.estadoBolo === 'ensayo' ? 'text-cyan-400' : 'text-amber-400'}`}>
-                    {boloActual.estadoBolo === 'ensayo' ? 'Asistencia al ensayo' : 'Confirma tu asistencia'}
+                    {boloEditarDisponibilidadId === boloActual.id ? 'Modificar tu disponibilidad' : (boloActual.estadoBolo === 'ensayo' ? 'Asistencia al ensayo' : 'Confirma tu asistencia')}
                   </p>
                   <h3 className="text-2xl font-black text-white mt-1">{boloActual.lugar}</h3>
                   <p className="text-xs text-zinc-400 mt-1">{boloActual.fecha} · {boloActual.horaInicio || 'Hora por definir'}</p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setBoloDisponibilidadAbiertoId(null)}
+                  onClick={() => { setBoloDisponibilidadAbiertoId(null); setBoloEditarDisponibilidadId(null); }}
                   className="text-zinc-400 hover:text-white p-1"
                   aria-label="Cerrar confirmación de asistencia"
                 >
