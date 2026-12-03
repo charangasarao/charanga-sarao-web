@@ -2450,17 +2450,6 @@ const eliminarVacaciones = async (vacacionId) => {
     .filter(b => b.estadoBolo === 'presupuestado')
     .sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
 
-  // Presupuestos enviados que siguen pendientes de respuesta del cliente.
-  // Se muestran en el mismo aviso de entrada, pero sin pedir disponibilidad
-  // porque la actuación todavía no está confirmada.
-  const bolosPresupuestadosPendientesAviso = miembroParaEncuesta?.roles?.includes('extra')
-    ? []
-    : bolosPresupuestados.filter(b =>
-        esBoloVigente(b.fecha) &&
-        !miembroParaEncuesta?.disponibilidadBolos?.[b.id]?.estado &&
-        !(b.desconvocados || []).map(String).includes(String(miembroParaEncuesta?.id))
-      );
-
   const listaEnsayos = bolos
     .filter(b => b.estadoBolo === 'ensayo')
     .sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
@@ -2475,6 +2464,16 @@ const eliminarVacaciones = async (vacacionId) => {
   const bolosSinDisponibilidad = miembroParaEncuesta?.roles?.includes('extra')
     ? []
     : proximosBolosConfirmados.filter(b =>
+        !miembroParaEncuesta?.disponibilidadBolos?.[b.id]?.estado &&
+        !(b.desconvocados || []).map(String).includes(String(miembroParaEncuesta?.id))
+      );
+
+  // En los presupuestos también necesitamos conocer la disponibilidad antes
+  // de responder al cliente; se pregunta a cada músico que aún no ha votado.
+  const bolosPresupuestadosPendientesAviso = miembroParaEncuesta?.roles?.includes('extra')
+    ? []
+    : bolosPresupuestados.filter(b =>
+        esBoloVigente(b.fecha) &&
         !miembroParaEncuesta?.disponibilidadBolos?.[b.id]?.estado &&
         !(b.desconvocados || []).map(String).includes(String(miembroParaEncuesta?.id))
       );
