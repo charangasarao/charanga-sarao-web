@@ -2453,8 +2453,13 @@ const eliminarVacaciones = async (vacacionId) => {
   // Presupuestos enviados que siguen pendientes de respuesta del cliente.
   // Se muestran en el mismo aviso de entrada, pero sin pedir disponibilidad
   // porque la actuación todavía no está confirmada.
-  const bolosPresupuestadosPendientesAviso = bolosPresupuestados
-    .filter(b => esBoloVigente(b.fecha));
+  const bolosPresupuestadosPendientesAviso = miembroParaEncuesta?.roles?.includes('extra')
+    ? []
+    : bolosPresupuestados.filter(b =>
+        esBoloVigente(b.fecha) &&
+        !miembroParaEncuesta?.disponibilidadBolos?.[b.id]?.estado &&
+        !(b.desconvocados || []).map(String).includes(String(miembroParaEncuesta?.id))
+      );
 
   const listaEnsayos = bolos
     .filter(b => b.estadoBolo === 'ensayo')
@@ -2764,8 +2769,8 @@ const eliminarVacaciones = async (vacacionId) => {
                   </h2>
                   <p className="mt-2 text-xs leading-relaxed text-zinc-300">
                     {bolosSinDisponibilidad.length > 0
-                      ? 'Revisa tu disponibilidad en las actuaciones confirmadas y consulta los presupuestos que siguen pendientes de respuesta.'
-                      : 'Estos presupuestos ya se han enviado, pero todavía estamos esperando a que el cliente confirme si la actuación sale adelante.'}
+                      ? 'Indica si puedes participar tanto en las actuaciones confirmadas como en los bolos presupuestados que necesitan saber con qué plantilla contamos.'
+                      : 'Indica tu disponibilidad para estos bolos presupuestados. Necesitamos saber cuántos músicos podemos reunir antes de responder al cliente.'}
                   </p>
                 </div>
                 <button type="button" onClick={() => setMostrarEncuestaDisponibilidad(false)} className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-400 transition hover:bg-white/10 hover:text-white" aria-label="Cerrar encuesta">
@@ -2797,7 +2802,7 @@ const eliminarVacaciones = async (vacacionId) => {
                   <div className="flex items-center justify-between gap-2 border-b border-amber-400/20 pb-2">
                     <div>
                       <p className="text-[10px] font-black uppercase tracking-[0.18em] text-amber-300">Pendientes de respuesta del cliente</p>
-                      <p className="mt-1 text-[11px] text-zinc-400">Presupuestos enviados; todavía no son bolos confirmados.</p>
+                      <p className="mt-1 text-[11px] text-zinc-400">Presupuestos enviados: necesitamos conocer la disponibilidad de la plantilla antes de dar respuesta al cliente.</p>
                     </div>
                     <span className="shrink-0 rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-[10px] font-black text-amber-200">
                       {bolosPresupuestadosPendientesAviso.length}
@@ -2812,14 +2817,24 @@ const eliminarVacaciones = async (vacacionId) => {
                       <h3 className="mt-2 text-xl text-white" style={{ fontFamily: "'Bangers', cursive, sans-serif" }}>{b.lugar || b.titulo || 'Actuación presupuestada'}</h3>
                       {b.titulo && <p className="mt-0.5 text-xs text-zinc-400">{b.titulo}</p>}
                       <p className="mt-2 text-xs text-zinc-300">Horario: <strong>{b.horaInicio || 'Por definir'}{b.horaFin ? ` - ${b.horaFin}` : ''}</strong></p>
-                      <p className="mt-1 text-[11px] text-amber-200/80">No tienes que responder disponibilidad hasta que el cliente confirme la actuación.</p>
-                      <button
-                        type="button"
-                        onClick={() => { setPestañaActiva('bolos'); setMostrarEncuestaDisponibilidad(false); }}
-                        className="mt-3 w-full rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-[11px] font-black text-amber-100 transition hover:bg-amber-400/20"
-                      >
-                        Ver bolos presupuestados
-                      </button>
+                      <p className="mt-1 text-[11px] text-amber-200/80">Tu respuesta nos permite saber si tenemos plantilla suficiente para aceptar el bolo. No confirma todavía tu asistencia definitiva.</p>
+                      {usuarioActual.instrumentos?.length > 1 && (
+                        <label className="mt-3 block text-[11px] font-bold text-zinc-300">
+                          Instrumento
+                          <select
+                            value={miembroParaEncuesta?.disponibilidadBolos?.[b.id]?.instrumento || instrumentoElegidoBolo || usuarioActual.instrumentos[0]}
+                            onChange={e => setInstrumentoElegidoBolo(e.target.value)}
+                            className="mt-1 w-full rounded-xl border border-zinc-700 bg-black px-3 py-2 text-xs text-white"
+                          >
+                            {usuarioActual.instrumentos.map(inst => <option key={inst} value={inst}>{inst}</option>)}
+                          </select>
+                        </label>
+                      )}
+                      <div className="mt-3 grid grid-cols-3 gap-2">
+                        <button type="button" onClick={() => { void setDisponibilidadBolo(b.id, 'puedo', instrumentoElegidoBolo || usuarioActual.instrumentos?.[0]); }} className="rounded-xl bg-emerald-400 px-2 py-2.5 text-[11px] font-black text-black transition hover:bg-emerald-300">🟢 Puedo</button>
+                        <button type="button" onClick={() => { void setDisponibilidadBolo(b.id, 'tal_vez'); }} className="rounded-xl bg-amber-400 px-2 py-2.5 text-[11px] font-black text-black transition hover:bg-amber-300">🟡 Tal vez</button>
+                        <button type="button" onClick={() => { void setDisponibilidadBolo(b.id, 'no'); }} className="rounded-xl bg-rose-500 px-2 py-2.5 text-[11px] font-black text-white transition hover:bg-rose-400">🔴 No puedo</button>
+                      </div>
                     </article>
                   ))}
                 </section>
