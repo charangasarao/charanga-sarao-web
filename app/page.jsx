@@ -4977,19 +4977,44 @@ const eliminarVacaciones = async (vacacionId) => {
                           Este bolo aún está pendiente de aceptación. Ya puedes indicar tu disponibilidad; tu respuesta se conservará si el bolo se confirma. Cuando pase a verde, se habilitarán también la gestión de coches y el vestuario.
                         </p>
                         {(esAdmin || String(boloActual.organizadorId ?? boloActual.creadoPorId ?? '') === String(usuarioActual.id)) && !esPerfilExtra && (() => {
-                          const pendientesPresupuesto = miembros.filter(m =>
-                            !['puedo', 'tal_vez', 'no'].includes(m.disponibilidadBolos?.[boloActual.id]?.estado) &&
+                          const plantillaPresupuesto = miembros.filter(m =>
+                            !m.roles?.includes('extra') &&
                             !(boloActual.desconvocados || []).map(String).includes(String(m.id))
+                          );
+                          const estadoPresupuesto = estado => plantillaPresupuesto.filter(m =>
+                            m.disponibilidadBolos?.[boloActual.id]?.estado === estado
+                          );
+                          const puedenPresupuesto = estadoPresupuesto('puedo');
+                          const talVezPresupuesto = estadoPresupuesto('tal_vez');
+                          const noPuedenPresupuesto = estadoPresupuesto('no');
+                          const pendientesPresupuesto = plantillaPresupuesto.filter(m =>
+                            !['puedo', 'tal_vez', 'no'].includes(m.disponibilidadBolos?.[boloActual.id]?.estado)
+                          );
+                          const grupoRespuesta = (titulo, personas, estilo) => (
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <p className={`text-[10px] font-black uppercase ${estilo}`}>{titulo}</p>
+                                <span className={`text-[10px] font-black ${estilo}`}>{personas.length}</span>
+                              </div>
+                              {personas.length ? (
+                                <div className="flex flex-wrap gap-2">
+                                  {personas.map(m => <span key={m.id} className="rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-[11px] font-semibold text-zinc-200">{m.nombre}{m.cuerda && <span className="ml-1 text-[9px] text-zinc-500">· {m.cuerda}</span>}</span>)}
+                                </div>
+                              ) : <p className="text-[10px] text-zinc-500">Ninguna persona todavía</p>}
+                            </div>
                           );
                           return (
                             <section className="rounded-2xl border border-amber-400/30 bg-black/20 p-4 space-y-3">
                               <div className="flex items-center justify-between gap-3 flex-wrap">
-                                <h4 className="font-black text-amber-300 text-xs uppercase tracking-wider">⏳ Pendientes de votar</h4>
-                                <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-black text-amber-200">{pendientesPresupuesto.length} pendientes</span>
+                                <h4 className="font-black text-amber-300 text-xs uppercase tracking-wider">👥 Disponibilidad de la plantilla</h4>
+                                <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-black text-amber-200">{plantillaPresupuesto.length - pendientesPresupuesto.length}/{plantillaPresupuesto.length} respuestas</span>
                               </div>
-                              {pendientesPresupuesto.length ? (
-                                <div className="flex flex-wrap gap-2">{pendientesPresupuesto.map(m => <span key={m.id} className="rounded-lg border border-amber-400/20 bg-black/30 px-3 py-2 text-xs font-semibold text-zinc-200">{m.nombre}{m.cuerda && <span className="ml-1.5 text-[10px] text-zinc-500">· {m.cuerda}</span>}</span>)}</div>
-                              ) : <p className="text-xs font-bold text-emerald-300">¡Toda la plantilla ha votado!</p>}
+                              <div className="grid gap-3 sm:grid-cols-2">
+                                {grupoRespuesta('🟢 Pueden', puedenPresupuesto, 'text-emerald-300')}
+                                {grupoRespuesta('🟡 Tal vez', talVezPresupuesto, 'text-amber-300')}
+                                {grupoRespuesta('🔴 No pueden', noPuedenPresupuesto, 'text-rose-300')}
+                                {grupoRespuesta('⏳ Pendientes de votar', pendientesPresupuesto, 'text-zinc-300')}
+                              </div>
                             </section>
                           );
                         })()}
