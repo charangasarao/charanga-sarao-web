@@ -2758,7 +2758,7 @@ const eliminarVacaciones = async (vacacionId) => {
             <div className="border-b border-white/10 bg-gradient-to-r from-emerald-500/15 to-transparent p-5 sm:p-6">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-300">Charanga Sarao · Disponibilidad</p>
+                  <p className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-300">Charanga Sarao · Avisos pendientes</p>
                   <h2 id="encuesta-disponibilidad-titulo" className="mt-1 text-3xl text-white" style={{ fontFamily: "'Bangers', cursive, sans-serif" }}>
                     {bolosSinDisponibilidad.length > 0 ? '¡Tienes avisos pendientes!' : '¡Presupuestos pendientes de respuesta!'}
                   </h2>
