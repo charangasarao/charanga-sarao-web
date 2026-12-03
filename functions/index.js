@@ -117,7 +117,7 @@ exports.notifyOnCalendarChanges = onDocumentUpdated(
           title: "Bolo rechazado",
           body: `Finalmente no sale el bolo de ${lugar} · ${fecha}${horario}.`,
           tag: `bolo-rechazado-${getId(rejectedEvent.id)}`,
-          url: "/?tab=bolos",
+          url: "/",
         },
       });
     }
