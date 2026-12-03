@@ -2450,6 +2450,12 @@ const eliminarVacaciones = async (vacacionId) => {
     .filter(b => b.estadoBolo === 'presupuestado')
     .sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
 
+  // Presupuestos enviados que siguen pendientes de respuesta del cliente.
+  // Se muestran en el mismo aviso de entrada, pero sin pedir disponibilidad
+  // porque la actuación todavía no está confirmada.
+  const bolosPresupuestadosPendientesAviso = bolosPresupuestados
+    .filter(b => esBoloVigente(b.fecha));
+
   const listaEnsayos = bolos
     .filter(b => b.estadoBolo === 'ensayo')
     .sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
@@ -2474,8 +2480,10 @@ const eliminarVacaciones = async (vacacionId) => {
     if (encuestaEvaluadaUsuarioId === idUsuario) return;
 
     setEncuestaEvaluadaUsuarioId(idUsuario);
-    if (bolosSinDisponibilidad.length > 0) setMostrarEncuestaDisponibilidad(true);
-  }, [autenticado, cargado, usuarioActual, pestañaActiva, encuestaEvaluadaUsuarioId, bolosSinDisponibilidad]);
+    if (bolosSinDisponibilidad.length > 0 || bolosPresupuestadosPendientesAviso.length > 0) {
+      setMostrarEncuestaDisponibilidad(true);
+    }
+  }, [autenticado, cargado, usuarioActual, pestañaActiva, encuestaEvaluadaUsuarioId, bolosSinDisponibilidad, bolosPresupuestadosPendientesAviso]);
 
   const exportarEstadisticasExcel = () => {
     let csvContent = "data:text/csv;charset=utf-8,Músico;Instrumentos;Cuerda;Puede;En duda;No puede;Total Bolos;Porcentaje (%);Total Facturado (€)\n";
@@ -2744,24 +2752,32 @@ const eliminarVacaciones = async (vacacionId) => {
     <div className="min-h-screen bg-black text-slate-100 font-sans pb-32 selection:bg-green-500 selection:text-black">
       <PushNotifications user={usuarioActual} />
 
-      {mostrarEncuestaDisponibilidad && pestañaActiva === 'landing' && bolosSinDisponibilidad.length > 0 && (
+      {mostrarEncuestaDisponibilidad && pestañaActiva === 'landing' && (bolosSinDisponibilidad.length > 0 || bolosPresupuestadosPendientesAviso.length > 0) && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="encuesta-disponibilidad-titulo">
           <div className="w-full max-w-xl overflow-hidden rounded-3xl border border-emerald-400/30 bg-zinc-950 shadow-2xl shadow-emerald-950/40">
             <div className="border-b border-white/10 bg-gradient-to-r from-emerald-500/15 to-transparent p-5 sm:p-6">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-300">Charanga Sarao · Disponibilidad</p>
-                  <h2 id="encuesta-disponibilidad-titulo" className="mt-1 text-3xl text-white" style={{ fontFamily: "'Bangers', cursive, sans-serif" }}>¡Confirma tus próximos bolos!</h2>
-                  <p className="mt-2 text-xs leading-relaxed text-zinc-300">Todavía no has indicado si puedes asistir a estas actuaciones. Selecciona tu disponibilidad en cada una.</p>
+                  <h2 id="encuesta-disponibilidad-titulo" className="mt-1 text-3xl text-white" style={{ fontFamily: "'Bangers', cursive, sans-serif" }}>
+                    {bolosSinDisponibilidad.length > 0 ? '¡Tienes avisos pendientes!' : '¡Presupuestos pendientes de respuesta!'}
+                  </h2>
+                  <p className="mt-2 text-xs leading-relaxed text-zinc-300">
+                    {bolosSinDisponibilidad.length > 0
+                      ? 'Revisa tu disponibilidad en las actuaciones confirmadas y consulta los presupuestos que siguen pendientes de respuesta.'
+                      : 'Estos presupuestos ya se han enviado, pero todavía estamos esperando a que el cliente confirme si la actuación sale adelante.'}
+                  </p>
                 </div>
                 <button type="button" onClick={() => setMostrarEncuestaDisponibilidad(false)} className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-400 transition hover:bg-white/10 hover:text-white" aria-label="Cerrar encuesta">
                   <X className="h-4 w-4" />
                 </button>
               </div>
-              <p className="mt-3 text-[11px] font-bold text-emerald-200">{bolosSinDisponibilidad.length} {bolosSinDisponibilidad.length === 1 ? 'bolo pendiente' : 'bolos pendientes'}</p>
+              {bolosSinDisponibilidad.length > 0 && (
+                <p className="mt-3 text-[11px] font-bold text-emerald-200">{bolosSinDisponibilidad.length} {bolosSinDisponibilidad.length === 1 ? 'bolo pendiente de disponibilidad' : 'bolos pendientes de disponibilidad'}</p>
+              )}
             </div>
             <div className="max-h-[60vh] space-y-3 overflow-y-auto p-4 sm:p-5">
-              {bolosSinDisponibilidad.map(b => (
+              {bolosSinDisponibilidad.length > 0 && bolosSinDisponibilidad.map(b => (
                 <section key={b.id} className="rounded-2xl border border-white/10 bg-zinc-900/80 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="rounded-lg bg-emerald-400/10 px-2.5 py-1 text-[10px] font-black uppercase text-emerald-300">{b.fecha}</span>
@@ -2776,6 +2792,38 @@ const eliminarVacaciones = async (vacacionId) => {
                   </div>
                 </section>
               ))}
+              {bolosPresupuestadosPendientesAviso.length > 0 && (
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between gap-2 border-b border-amber-400/20 pb-2">
+                    <div>
+                      <p className="text-[10px] font-black uppercase tracking-[0.18em] text-amber-300">Pendientes de respuesta del cliente</p>
+                      <p className="mt-1 text-[11px] text-zinc-400">Presupuestos enviados; todavía no son bolos confirmados.</p>
+                    </div>
+                    <span className="shrink-0 rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-[10px] font-black text-amber-200">
+                      {bolosPresupuestadosPendientesAviso.length}
+                    </span>
+                  </div>
+                  {bolosPresupuestadosPendientesAviso.map(b => (
+                    <article key={b.id} className="rounded-2xl border border-amber-400/30 bg-amber-500/[0.07] p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="rounded-lg bg-amber-400/10 px-2.5 py-1 text-[10px] font-black uppercase text-amber-200">{b.fecha}</span>
+                        <span className="text-[10px] font-black uppercase text-amber-300">⏳ Esperando respuesta</span>
+                      </div>
+                      <h3 className="mt-2 text-xl text-white" style={{ fontFamily: "'Bangers', cursive, sans-serif" }}>{b.lugar || b.titulo || 'Actuación presupuestada'}</h3>
+                      {b.titulo && <p className="mt-0.5 text-xs text-zinc-400">{b.titulo}</p>}
+                      <p className="mt-2 text-xs text-zinc-300">Horario: <strong>{b.horaInicio || 'Por definir'}{b.horaFin ? ` - ${b.horaFin}` : ''}</strong></p>
+                      <p className="mt-1 text-[11px] text-amber-200/80">No tienes que responder disponibilidad hasta que el cliente confirme la actuación.</p>
+                      <button
+                        type="button"
+                        onClick={() => { setPestañaActiva('bolos'); setMostrarEncuestaDisponibilidad(false); }}
+                        className="mt-3 w-full rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-[11px] font-black text-amber-100 transition hover:bg-amber-400/20"
+                      >
+                        Ver bolos presupuestados
+                      </button>
+                    </article>
+                  ))}
+                </section>
+              )}
             </div>
             <div className="border-t border-white/10 p-4 text-center">
               <button type="button" onClick={() => setMostrarEncuestaDisponibilidad(false)} className="text-xs font-bold text-zinc-400 transition hover:text-white">Recordármelo más tarde</button>
