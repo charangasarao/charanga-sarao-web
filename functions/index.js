@@ -94,6 +94,34 @@ exports.notifyOnCalendarChanges = onDocumentUpdated(
     const currentEvents = currentData.bolos || [];
     const notifications = [];
 
+    // Si desaparece un presupuesto del calendario, se considera rechazado.
+    // La notificación se envía a todos los dispositivos con push activo.
+    const currentEventIds = new Set(currentEvents.map((calendarEvent) => getId(calendarEvent.id)));
+    const rejectedBudgetEvents = previousEvents.filter(
+      (previousEvent) =>
+        previousEvent?.id != null &&
+        !currentEventIds.has(getId(previousEvent.id)) &&
+        previousEvent.estadoBolo === "presupuestado",
+    );
+
+    for (const rejectedEvent of rejectedBudgetEvents) {
+      const fecha = rejectedEvent.fecha || "fecha por confirmar";
+      const lugar = rejectedEvent.lugar || rejectedEvent.titulo || "un bolo";
+      const horario = rejectedEvent.horaInicio
+        ? ` · ${rejectedEvent.horaInicio}${rejectedEvent.horaFin ? `–${rejectedEvent.horaFin}` : ""}`
+        : "";
+
+      notifications.push({
+        userIds: null,
+        payload: {
+          title: "Bolo rechazado",
+          body: `Finalmente no sale el bolo de ${lugar} · ${fecha}${horario}.`,
+          tag: `bolo-rechazado-${getId(rejectedEvent.id)}`,
+          url: "/?tab=bolos",
+        },
+      });
+    }
+
     for (const calendarEvent of currentEvents) {
       const previousEvent = previousEvents.find(
         (candidate) => getId(candidate.id) === getId(calendarEvent.id),
