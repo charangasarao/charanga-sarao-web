@@ -1377,7 +1377,7 @@ export default function CharangaSaraoApp() {
     setBolos(nuevosBolos); if (!(await guardarEnNube(null, nuevosBolos, null))) return;
     if (!(await guardarPropuestasEnsayoEnNube(propuestasActualizadas))) return;
     setPropuestasEnsayo(propuestasActualizadas);
-    await enviarNotificacionAUsuarios({ titulo: 'Ensayo confirmado', mensaje: `El ensayo queda fijado para el ${fecha} en ${datos.lugar.trim()} a las ${datos.hora.trim()}.` });
+    await enviarNotificacionAUsuarios({ titulo: 'Ensayo fijado', mensaje: `Se ha fijado un ensayo para el ${fecha} en ${datos.lugar.trim()} a las ${datos.hora.trim()}.` });
   };
 
   const eliminarEnsayo = async (ensayoId, ensayoLugar, ensayoFecha) => {
