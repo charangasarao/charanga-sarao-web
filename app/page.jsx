@@ -1362,7 +1362,17 @@ export default function CharangaSaraoApp() {
   };
   const votarPropuestaEnsayo = async (propuestaId, fecha) => {
     if (!usuarioActual?.id) return;
-    const nuevas = propuestasEnsayo.map(p => String(p.id) === String(propuestaId) && p.estado === 'pendiente' ? { ...p, votos: { ...(p.votos || {}), [String(usuarioActual.id)]: fecha } } : p);
+    const nuevas = propuestasEnsayo.map(p => {
+      if (String(p.id) !== String(propuestaId) || p.estado !== 'pendiente') return p;
+      const votos = { ...(p.votos || {}) };
+      const actuales = Array.isArray(votos[String(usuarioActual.id)])
+        ? votos[String(usuarioActual.id)]
+        : (votos[String(usuarioActual.id)] ? [votos[String(usuarioActual.id)]] : []);
+      votos[String(usuarioActual.id)] = actuales.includes(fecha)
+        ? actuales.filter(f => f !== fecha)
+        : [...actuales, fecha];
+      return { ...p, votos };
+    });
     if (await guardarPropuestasEnsayoEnNube(nuevas)) setPropuestasEnsayo(nuevas);
   };
   const confirmarFechaPropuestaEnsayo = async (propuesta) => {
@@ -3365,12 +3375,26 @@ const eliminarVacaciones = async (vacacionId) => {
                 <section className="space-y-3">
                   <h3 className="text-xl font-black text-violet-300" style={{ fontFamily: "'Bangers', cursive, sans-serif" }}>PROPUESTAS DE ENSAYO</h3>
                   {propuestasEnsayo.slice().sort((a,b) => new Date(b.creadaEn || 0) - new Date(a.creadaEn || 0)).map(propuesta => {
-                    const votos = propuesta.votos || {}; const conteo = propuesta.fechas.map(fecha => ({fecha,total:Object.values(votos).filter(v=>v===fecha).length})).sort((a,b)=>b.total-a.total);
-                    const miVoto = votos[String(usuarioActual?.id || '')]; const datos = datosFinalesPropuesta[String(propuesta.id)] || {};
+                    const votos = propuesta.votos || {};
+                    const fechasDeVoto = valor => Array.isArray(valor) ? valor : (valor ? [valor] : []);
+                    const conteo = propuesta.fechas.map(fecha => ({fecha,total:Object.values(votos).filter(v=>fechasDeVoto(v).includes(fecha)).length})).sort((a,b)=>b.total-a.total);
+                    const miVoto = fechasDeVoto(votos[String(usuarioActual?.id || '')]);
+                    const nombresVotantes = fecha => Object.entries(votos)
+                      .filter(([,valor]) => fechasDeVoto(valor).includes(fecha))
+                      .map(([id]) => miembros.find(m => String(m.id) === String(id))?.nombre || (String(id) === String(usuarioActual?.id) ? usuarioActual?.nombre : 'Músico'))
+                      .filter(Boolean);
+                    const datos = datosFinalesPropuesta[String(propuesta.id)] || {};
                     return <article key={propuesta.id} className="bg-zinc-950/70 border border-violet-500/30 rounded-2xl p-4 space-y-3">
                       <div className="flex items-start justify-between gap-2 flex-wrap"><div><h4 className="font-black text-white">{propuesta.titulo}</h4><p className="text-xs text-zinc-400">{propuesta.estado === 'pendiente' ? 'Votación abierta' : `Fecha confirmada: ${propuesta.fechaElegida}`}</p></div><span className="text-[10px] font-black uppercase px-2 py-1 rounded-full bg-violet-500/15 text-violet-300">{propuesta.estado}</span></div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">{propuesta.fechas.map(fecha => <button key={fecha} type="button" disabled={propuesta.estado !== 'pendiente'} onClick={() => votarPropuestaEnsayo(propuesta.id,fecha)} className={`flex justify-between items-center p-3 rounded-xl border text-sm font-bold transition ${miVoto===fecha?'bg-violet-500/20 border-violet-400 text-violet-200':'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-violet-400/60'} disabled:opacity-70`}><span>{new Date(`${fecha}T12:00:00`).toLocaleDateString('es-ES',{weekday:'long',day:'2-digit',month:'long',year:'numeric'})}</span><span className="ml-2 text-xs text-violet-300">{conteo.find(c=>c.fecha===fecha)?.total || 0} votos</span></button>)}</div>
-                      <p className="text-[11px] text-zinc-500">Un voto por músico (puede cambiarse mientras la encuesta esté abierta). Votantes: {Object.keys(votos).length}.</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">{propuesta.fechas.map(fecha => {
+                        const votantes = nombresVotantes(fecha);
+                        const seleccionada = miVoto.includes(fecha);
+                        return <button key={fecha} type="button" disabled={propuesta.estado !== 'pendiente'} onClick={() => votarPropuestaEnsayo(propuesta.id,fecha)} className={`flex flex-col items-start gap-2 p-3 rounded-xl border text-sm font-bold transition ${seleccionada?'bg-violet-500/20 border-violet-400 text-violet-200':'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-violet-400/60'} disabled:opacity-70`}>
+                          <span className="flex justify-between items-center w-full gap-2"><span>{new Date(`${fecha}T12:00:00`).toLocaleDateString('es-ES',{weekday:'long',day:'2-digit',month:'long',year:'numeric'})}</span><span className="text-xs text-violet-300 shrink-0">{votantes.length} votos</span></span>
+                          <span className="text-[11px] text-left font-medium text-zinc-400">{votantes.length ? `Responden: ${votantes.join(', ')}` : 'Nadie ha elegido esta fecha todavía'}</span>
+                        </button>;
+                      })}</div>
+                      <p className="text-[11px] text-zinc-500">Puedes marcar varias fechas y desmarcarlas tocándolas de nuevo. Respondientes: {Object.keys(votos).filter(id=>fechasDeVoto(votos[id]).length>0).length}.</p>
                       {esAdmin && propuesta.estado === 'pendiente' && <div className="border-t border-zinc-800 pt-3 space-y-2"><p className="text-xs font-black text-emerald-300">Elegir fecha definitiva y completar el ensayo</p>
                         <select value={datos.fecha||''} onChange={e=>setDatosFinalesPropuesta(prev=>({...prev,[String(propuesta.id)]:{...datos,fecha:e.target.value}}))} className="w-full bg-black border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-white"><option value="">Selecciona fecha ganadora</option>{propuesta.fechas.map(f=><option key={f} value={f}>{f} · {conteo.find(c=>c.fecha===f)?.total||0} votos</option>)}</select>
                         <input value={datos.lugar||''} onChange={e=>setDatosFinalesPropuesta(prev=>({...prev,[String(propuesta.id)]:{...datos,lugar:e.target.value}}))} placeholder="Lugar del ensayo" className="w-full bg-black border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-white"/>
