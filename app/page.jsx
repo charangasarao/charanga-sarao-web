@@ -127,9 +127,10 @@ Que yo no quiero ser tu amante`
   { titulo: 'La morocha', artista: 'Artista no indicado' }
 ];
 
+const USUARIOS_SARAO = ["Edgar","Khouri","Tapias","Iker","Alex","Hugo","Sergio","Nico","María","Bruno","David","Ahusín","Manuel","Imanol","Víctor","Güido"];
+
 const INSTRUMENTOS_DISPONIBLES = [
   { nombre: 'Saxo alto', cuerda: 'Saxos' },
-  { nombre: 'Saxo tenor', cuerda: 'Saxos' },
   { nombre: 'Trompeta', cuerda: 'Trompetas' },
   { nombre: 'Trombón', cuerda: 'Trombones' },
   { nombre: 'Sousafón / Tuba', cuerda: 'Tuba' },
@@ -812,62 +813,62 @@ export default function CharangaSaraoApp() {
 
   const handleLogin = async (e) => {
     e.preventDefault();
-    const pass = passwordInput.trim();
-
-    if (pass !== PASSWORD_CHARANGA && pass !== PASSWORD_ADMIN) {
+    const nombre = nombreRegistro.trim();
+    const pass = passwordInput;
+    if (!USUARIOS_SARAO.includes(nombre)) {
+      alert('Selecciona tu nombre de la lista.');
+      return;
+    }
+    const credenciales = JSON.parse(localStorage.getItem('sarao_credenciales_personales') || '{}');
+    const contrasenaInicial = nombre + 'sarao';
+    const contrasenaEsperada = credenciales[nombre] || contrasenaInicial;
+    if (pass !== contrasenaEsperada) {
       alert('Contraseña incorrecta.');
       return;
     }
-    if (!nombreRegistro.trim()) {
-      alert('Introduce tu nombre.');
-      return;
+
+    // El primer acceso obliga a establecer una contraseña personal.
+    if (!credenciales[nombre]) {
+      const nueva = window.prompt('Primer acceso: crea una contraseña personal (mínimo 8 caracteres).');
+      if (!nueva || nueva.length < 8) {
+        alert('La contraseña debe tener al menos 8 caracteres. Vuelve a iniciar sesión para cambiarla.');
+        return;
+      }
+      const repetir = window.prompt('Repite la nueva contraseña.');
+      if (nueva !== repetir) {
+        alert('Las contraseñas no coinciden. Vuelve a iniciar sesión.');
+        return;
+      }
+      credenciales[nombre] = nueva;
+      localStorage.setItem('sarao_credenciales_personales', JSON.stringify(credenciales));
     }
 
-    const instPrincipal = instrumentosSeleccionados[0];
-    const matchCuerda = INSTRUMENTOS_DISPONIBLES.find(i => i.nombre === instPrincipal)?.cuerda || 'Saxos';
-    const esAdminAcceso = pass === PASSWORD_ADMIN || nombreRegistro.trim().toLowerCase() === 'edgar';
-
-    const existente = miembros.find(m => m.nombre.trim().toLowerCase() === nombreRegistro.trim().toLowerCase());
+    const existente = miembros.find(m => m.nombre.trim().toLocaleLowerCase('es') === nombre.toLocaleLowerCase('es'));
     if (existente) {
+      const rolesActuales = Array.isArray(existente.roles) ? existente.roles : [];
       const miembroActualizado = {
         ...existente,
-        roles: esAdminAcceso && !existente.roles.includes('admin') ? [...new Set([...existente.roles, 'admin'])] : existente.roles
+        roles: nombre === 'Edgar' ? [...new Set([...rolesActuales, 'admin'])] : rolesActuales
       };
       setUsuarioActual(miembroActualizado);
       localStorage.setItem('sarao_usuario_actual', JSON.stringify(miembroActualizado));
       setAutenticado(true);
       const listaActualizada = miembros.map(m => m.id === existente.id ? miembroActualizado : m);
       setMiembros(listaActualizada);
-      await guardarEnNube(listaActualizada, null, null);
+      if (nombre === 'Edgar') await guardarEnNube(listaActualizada, null, null);
       return;
     }
 
-    const extraRegistrado = CATALOGO_EXTRAS.find(
-      extra => extra.nombre.toLocaleLowerCase('es') === nombreRegistro.trim().toLocaleLowerCase('es')
-    );
-    if (extraRegistrado && !esAdminAcceso) {
-      const perfilExtra = {
-        ...extraRegistrado,
-        tipoPerfil: 'extra',
-        instrumentos: [extraRegistrado.instrumento],
-        roles: ['extra']
-      };
-      setUsuarioActual(perfilExtra);
-      localStorage.setItem('sarao_usuario_actual', JSON.stringify(perfilExtra));
-      setAutenticado(true);
-      return;
-    }
-
-    registrarSnapshot();
+    const instrumentoPrincipal = instrumentosSeleccionados[0];
+    const cuerdaPrincipal = INSTRUMENTOS_DISPONIBLES.find(i => i.nombre === instrumentoPrincipal)?.cuerda || '';
     const nuevoMiembro = {
       id: Date.now(),
-      nombre: nombreRegistro.trim(),
+      nombre,
       instrumentos: instrumentosSeleccionados,
-      cuerda: matchCuerda,
-      roles: esAdminAcceso ? ['admin'] : ['musico'],
+      cuerda: cuerdaPrincipal,
+      roles: nombre === 'Edgar' ? ['admin'] : [],
       disponibilidadBolos: {}
     };
-
     const nuevaLista = [...miembros, nuevoMiembro];
     setUsuarioActual(nuevoMiembro);
     setMiembros(nuevaLista);
@@ -2540,16 +2541,16 @@ const eliminarVacaciones = async (vacacionId) => {
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
               <label className="text-xs font-bold text-zinc-400 block mb-1">Tu Nombre:</label>
-              <input
-                type="text"
-                placeholder="Ej: Edgar"
+              <select
                 value={nombreRegistro}
                 onChange={e => setNombreRegistro(e.target.value)}
+                required
                 className="w-full bg-black border border-zinc-800 rounded-2xl px-4 py-3 text-sm font-bold text-white outline-none focus:border-green-500"
-              />
-              <p className="text-[10px] text-zinc-500 mt-1">
-                Los músicos extra pueden acceder a su ficha usando el nombre registrado en el catálogo.
-              </p>
+              >
+                <option value="">Selecciona tu nombre</option>
+                {USUARIOS_SARAO.map(nombre => <option key={nombre} value={nombre}>{nombre}</option>)}
+              </select>
+              <p className="text-[10px] text-zinc-500 mt-1">Contraseña inicial: tu nombre seguido de sarao. En el primer acceso deberás cambiarla.</p>
             </div>
 
             <div>
