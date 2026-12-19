@@ -351,6 +351,11 @@ export default function CharangaSaraoApp() {
   const [fechaEnsayo, setFechaEnsayo] = useState('');
   const [horaEnsayo, setHoraEnsayo] = useState('');
   const [repertorioEnsayo, setRepertorioEnsayo] = useState('');
+  const [propuestasEnsayo, setPropuestasEnsayo] = useState([]);
+  const [showModalPropuestaEnsayo, setShowModalPropuestaEnsayo] = useState(false);
+  const [tituloPropuestaEnsayo, setTituloPropuestaEnsayo] = useState('');
+  const [fechasPropuestaEnsayo, setFechasPropuestaEnsayo] = useState('');
+  const [datosFinalesPropuesta, setDatosFinalesPropuesta] = useState({});
 
   // Modal de Confirmación de Presupuesto
   const [showModalConfirmarPresupuesto, setShowModalConfirmarPresupuesto] = useState(false);
@@ -447,6 +452,7 @@ export default function CharangaSaraoApp() {
       if (docSnap.exists()) {
         const data = docSnap.data();
         setVacaciones(Array.isArray(data.vacaciones) ? data.vacaciones : []);
+        setPropuestasEnsayo(Array.isArray(data.ensayosPropuestas) ? data.ensayosPropuestas : []);
         setMiembros(data.miembros || []);
         if (data.bolos) setBolos(data.bolos);
         if (data.movimientosBote) setMovimientosBote(data.movimientosBote);
@@ -1339,6 +1345,39 @@ export default function CharangaSaraoApp() {
         mensaje: `Tenemos nuevo ENSAYO fijado panzabucheeee: ${lugarEnsayo.trim()}`
       });
     }
+  };
+
+  const guardarPropuestasEnsayoEnNube = async (propuestas) => {
+    try { await setDoc(doc(db, 'charanga', 'datos_generales'), { ensayosPropuestas: propuestas }, { merge: true }); return true; }
+    catch (error) { console.error('Error guardando propuestas de ensayo:', error); alert('No se pudo guardar la propuesta de ensayo en Firebase. Comprueba la conexión.'); return false; }
+  };
+  const crearPropuestaEnsayo = async (e) => {
+    e.preventDefault(); if (!esGestorBolos) return;
+    const fechas = [...new Set(fechasPropuestaEnsayo.replaceAll(',', String.fromCharCode(10)).replaceAll(';', String.fromCharCode(10)).split(String.fromCharCode(10)).map(f => f.trim()).filter(Boolean))].sort();
+    if (!tituloPropuestaEnsayo.trim() || fechas.length < 2) { alert('Indica el nombre de la propuesta y al menos dos fechas posibles.'); return; }
+    const propuesta = { id: Date.now(), titulo: tituloPropuestaEnsayo.trim(), fechas, votos: {}, estado: 'pendiente', creadaPor: String(usuarioActual?.id || ''), creadaEn: new Date().toISOString() };
+    const nuevas = [...propuestasEnsayo, propuesta]; if (!(await guardarPropuestasEnsayoEnNube(nuevas))) return;
+    setPropuestasEnsayo(nuevas); setShowModalPropuestaEnsayo(false); setTituloPropuestaEnsayo(''); setFechasPropuestaEnsayo('');
+    await enviarNotificacionAUsuarios({ titulo: 'Nueva propuesta de ensayo', mensaje: 'Ya puedes votar por las fechas propuestas para el ensayo.' });
+  };
+  const votarPropuestaEnsayo = async (propuestaId, fecha) => {
+    if (!usuarioActual?.id) return;
+    const nuevas = propuestasEnsayo.map(p => String(p.id) === String(propuestaId) && p.estado === 'pendiente' ? { ...p, votos: { ...(p.votos || {}), [String(usuarioActual.id)]: fecha } } : p);
+    if (await guardarPropuestasEnsayoEnNube(nuevas)) setPropuestasEnsayo(nuevas);
+  };
+  const confirmarFechaPropuestaEnsayo = async (propuesta) => {
+    if (!esAdmin) return;
+    const datos = datosFinalesPropuesta[String(propuesta.id)] || {}; const fecha = datos.fecha;
+    if (!fecha || !propuesta.fechas.includes(fecha) || !datos.lugar?.trim() || !datos.hora?.trim()) { alert('Elige una fecha propuesta e indica el lugar y la hora del ensayo.'); return; }
+    if (!confirm(`¿Confirmar el ensayo el ${fecha} en ${datos.lugar.trim()} a las ${datos.hora.trim()}? Se añadirá al calendario.`)) return;
+    registrarSnapshot();
+    const ensayo = { id: Date.now(), titulo: 'Ensayo', lugar: datos.lugar.trim(), fecha, horaInicio: datos.hora.trim(), horaFin: '', repertorio: (datos.repertorio || '').trim(), vestuario: 'Por definir', presupuesto: 0, conFactura: false, estadoBolo: 'ensayo', cochesAsignados: [], musicosExtras: [], propuestaEnsayoId: propuesta.id };
+    const nuevosBolos = [...bolos, ensayo];
+    const propuestasActualizadas = propuestasEnsayo.map(p => String(p.id) === String(propuesta.id) ? { ...p, estado: 'confirmada', fechaElegida: fecha, ensayoId: ensayo.id, confirmadaPor: String(usuarioActual?.id || ''), confirmadaEn: new Date().toISOString() } : p);
+    setBolos(nuevosBolos); if (!(await guardarEnNube(null, nuevosBolos, null))) return;
+    if (!(await guardarPropuestasEnsayoEnNube(propuestasActualizadas))) return;
+    setPropuestasEnsayo(propuestasActualizadas);
+    await enviarNotificacionAUsuarios({ titulo: 'Ensayo confirmado', mensaje: `El ensayo queda fijado para el ${fecha} en ${datos.lugar.trim()} a las ${datos.hora.trim()}.` });
   };
 
   const eliminarEnsayo = async (ensayoId, ensayoLugar, ensayoFecha) => {
@@ -3310,15 +3349,39 @@ const eliminarVacaciones = async (vacacionId) => {
                 </div>
 
                 {esGestorBolos && (
-                  <button
+                  <div className="flex flex-wrap gap-2">
+                    <button onClick={() => { setTituloPropuestaEnsayo('Propuesta de ensayo'); setFechasPropuestaEnsayo(''); setShowModalPropuestaEnsayo(true); }} className="bg-violet-500 hover:bg-violet-400 text-white font-black text-xs px-4 py-3 rounded-xl flex items-center gap-2 shadow-lg transition cursor-pointer"><ClipboardList className="w-4 h-4"/> Proponer fechas</button>
+                    <button
                     onClick={abrirModalNuevoEnsayo}
                     className="bg-cyan-400 hover:bg-cyan-300 text-black font-black text-xs px-4 py-3 rounded-xl flex items-center gap-2 shadow-lg transition cursor-pointer"
                   >
                     <Plus className="w-4 h-4"/> + Añadir Ensayo
                   </button>
+                  </div>
                 )}
               </div>
 
+              {propuestasEnsayo.length > 0 && (
+                <section className="space-y-3">
+                  <h3 className="text-xl font-black text-violet-300" style={{ fontFamily: "'Bangers', cursive, sans-serif" }}>PROPUESTAS DE ENSAYO</h3>
+                  {propuestasEnsayo.slice().sort((a,b) => new Date(b.creadaEn || 0) - new Date(a.creadaEn || 0)).map(propuesta => {
+                    const votos = propuesta.votos || {}; const conteo = propuesta.fechas.map(fecha => ({fecha,total:Object.values(votos).filter(v=>v===fecha).length})).sort((a,b)=>b.total-a.total);
+                    const miVoto = votos[String(usuarioActual?.id || '')]; const datos = datosFinalesPropuesta[String(propuesta.id)] || {};
+                    return <article key={propuesta.id} className="bg-zinc-950/70 border border-violet-500/30 rounded-2xl p-4 space-y-3">
+                      <div className="flex items-start justify-between gap-2 flex-wrap"><div><h4 className="font-black text-white">{propuesta.titulo}</h4><p className="text-xs text-zinc-400">{propuesta.estado === 'pendiente' ? 'Votación abierta' : `Fecha confirmada: ${propuesta.fechaElegida}`}</p></div><span className="text-[10px] font-black uppercase px-2 py-1 rounded-full bg-violet-500/15 text-violet-300">{propuesta.estado}</span></div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">{propuesta.fechas.map(fecha => <button key={fecha} type="button" disabled={propuesta.estado !== 'pendiente'} onClick={() => votarPropuestaEnsayo(propuesta.id,fecha)} className={`flex justify-between items-center p-3 rounded-xl border text-sm font-bold transition ${miVoto===fecha?'bg-violet-500/20 border-violet-400 text-violet-200':'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-violet-400/60'} disabled:opacity-70`}><span>{new Date(`${fecha}T12:00:00`).toLocaleDateString('es-ES',{weekday:'long',day:'2-digit',month:'long',year:'numeric'})}</span><span className="ml-2 text-xs text-violet-300">{conteo.find(c=>c.fecha===fecha)?.total || 0} votos</span></button>)}</div>
+                      <p className="text-[11px] text-zinc-500">Un voto por músico (puede cambiarse mientras la encuesta esté abierta). Votantes: {Object.keys(votos).length}.</p>
+                      {esAdmin && propuesta.estado === 'pendiente' && <div className="border-t border-zinc-800 pt-3 space-y-2"><p className="text-xs font-black text-emerald-300">Elegir fecha definitiva y completar el ensayo</p>
+                        <select value={datos.fecha||''} onChange={e=>setDatosFinalesPropuesta(prev=>({...prev,[String(propuesta.id)]:{...datos,fecha:e.target.value}}))} className="w-full bg-black border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-white"><option value="">Selecciona fecha ganadora</option>{propuesta.fechas.map(f=><option key={f} value={f}>{f} · {conteo.find(c=>c.fecha===f)?.total||0} votos</option>)}</select>
+                        <input value={datos.lugar||''} onChange={e=>setDatosFinalesPropuesta(prev=>({...prev,[String(propuesta.id)]:{...datos,lugar:e.target.value}}))} placeholder="Lugar del ensayo" className="w-full bg-black border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-white"/>
+                        <input value={datos.hora||''} onChange={e=>setDatosFinalesPropuesta(prev=>({...prev,[String(propuesta.id)]:{...datos,hora:e.target.value}}))} placeholder="Hora (ej. 19:30)" className="w-full bg-black border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-white"/>
+                        <textarea rows={2} value={datos.repertorio||''} onChange={e=>setDatosFinalesPropuesta(prev=>({...prev,[String(propuesta.id)]:{...datos,repertorio:e.target.value}}))} placeholder="Repertorio / detalles (opcional)" className="w-full bg-black border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-white"/>
+                        <button onClick={()=>confirmarFechaPropuestaEnsayo(propuesta)} className="w-full bg-emerald-400 hover:bg-emerald-300 text-black font-black rounded-xl py-3 text-sm">Confirmar fecha y añadir al calendario</button>
+                      </div>}
+                    </article>;
+                  })}
+                </section>
+              )}
               {listaEnsayos.length === 0 ? (
                 <div className="p-8 bg-black/40 border border-zinc-800 rounded-2xl text-center space-y-2">
                   <Music className="w-8 h-8 text-cyan-500/50 mx-auto"/>
@@ -3488,6 +3551,17 @@ const eliminarVacaciones = async (vacacionId) => {
               </form>
             </div>
           </div>
+        )}
+
+        {/* MODAL CREAR PROPUESTA DE ENSAYO */}
+        {showModalPropuestaEnsayo && esGestorBolos && (
+          <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-[70]"><div className="bg-zinc-900 border border-violet-400/50 rounded-3xl p-5 sm:p-6 max-w-md w-full shadow-2xl">
+            <div className="flex items-center gap-2 mb-2"><ClipboardList className="w-5 h-5 text-violet-300"/><h3 className="text-lg font-black text-white">Proponer fechas de ensayo</h3></div>
+            <p className="text-xs text-zinc-400 mb-4">Introduce las fechas posibles, una por línea o separadas por comas. Los músicos podrán votar.</p>
+            <form onSubmit={crearPropuestaEnsayo} className="space-y-3"><label className="block text-xs font-bold text-violet-300">Nombre de la propuesta</label><input value={tituloPropuestaEnsayo} onChange={e=>setTituloPropuestaEnsayo(e.target.value)} placeholder="Ensayo de enero" required className="w-full bg-black border border-violet-500/40 rounded-xl px-3 py-2.5 text-sm text-white"/>
+              <label className="block text-xs font-bold text-violet-300">Fechas posibles</label><textarea rows={6} value={fechasPropuestaEnsayo} onChange={e=>setFechasPropuestaEnsayo(e.target.value)} placeholder={"2027-01-08\n2027-01-15\n2027-01-22"} required className="w-full bg-black border border-violet-500/40 rounded-xl px-3 py-2.5 text-sm text-white font-mono"/>
+              <div className="flex gap-2"><button type="submit" className="flex-1 bg-violet-400 hover:bg-violet-300 text-black font-black py-2.5 rounded-xl text-sm">Publicar encuesta</button><button type="button" onClick={()=>setShowModalPropuestaEnsayo(false)} className="px-4 bg-zinc-800 text-zinc-300 rounded-xl text-sm font-bold">Cancelar</button></div>
+            </form></div></div>
         )}
 
         {/* SECCIÓN: BOLOS PRESUPUESTADOS */}
