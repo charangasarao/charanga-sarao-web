@@ -359,6 +359,8 @@ export default function CharangaSaraoApp() {
   const [nuevoLugarBolo, setNuevoLugarBolo] = useState('');
   const [nuevoTituloBolo, setNuevoTituloBolo] = useState('');
   const [nuevaFechaBolo, setNuevaFechaBolo] = useState('');
+  const [nuevoBoloEsFerias, setNuevoBoloEsFerias] = useState(false);
+  const [nuevaFechaFinBolo, setNuevaFechaFinBolo] = useState('');
   const [nuevaHoraInicioBolo, setNuevaHoraInicioBolo] = useState('');
   const [nuevaHoraFinBolo, setNuevaHoraFinBolo] = useState('');
   const [nuevoPresupuestoBolo, setNuevoPresupuestoBolo] = useState('');
@@ -4608,7 +4610,7 @@ const eliminarVacaciones = async (vacacionId) => {
                         const fechaStr = `${mesSeleccionado.anio}-${mesFormateado}-${diaFormateado}`;
                         const vacacionesDelDia = vacacionesVisibles.filter(v => v.fechaInicio <= fechaStr && v.fechaFin >= fechaStr);
                         const bolosDelDia = bolos
-                  .filter(b => b.fecha === fechaStr)
+                  .filter(b => b.fecha === fechaStr || (b.estadoBolo === 'presupuestado' && b.ferias === true && b.fechaFin && b.fecha <= fechaStr && b.fechaFin >= fechaStr))
                   .sort((a, b) => (a.horaInicio || '99:99').localeCompare(b.horaInicio || '99:99'));
                         const tieneConfirmado = bolosDelDia.some(b => b.estadoBolo !== 'presupuestado' && b.estadoBolo !== 'ensayo');
                         const tienePresupuestado = bolosDelDia.some(b => b.estadoBolo === 'presupuestado');
@@ -6352,7 +6354,7 @@ const eliminarVacaciones = async (vacacionId) => {
 
               <form onSubmit={async (e) => {
                 e.preventDefault();
-                if (!nuevoLugarBolo.trim() || !nuevaFechaBolo) return;
+                if (!nuevoLugarBolo.trim() || !nuevaFechaBolo || (tipoCreacionEvento === 'presupuestado' && nuevoBoloEsFerias && (!nuevaFechaFinBolo || nuevaFechaFinBolo < nuevaFechaBolo))) return;
                 registrarSnapshot();
                 const esEns = tipoCreacionEvento === 'ensayo';
                 const nuevoBolo = {
@@ -6360,6 +6362,7 @@ const eliminarVacaciones = async (vacacionId) => {
                   lugar: nuevoLugarBolo.trim(),
                   titulo: esEns ? 'Ensayo' : (nuevoTituloBolo.trim() || ''),
                   fecha: nuevaFechaBolo,
+                  ...(tipoCreacionEvento === 'presupuestado' && nuevoBoloEsFerias ? { ferias: true, fechaFin: nuevaFechaFinBolo } : { ferias: false }),
                   horaInicio: nuevaHoraInicioBolo,
                   horaFin: esEns ? '' : nuevaHoraFinBolo,
                   repertorio: esEns ? nuevoRepertorioEnsayo.trim() : '',
@@ -6379,6 +6382,7 @@ const eliminarVacaciones = async (vacacionId) => {
                 const nuevosBolos = [...bolos, nuevoBolo];
                 setBolos(nuevosBolos);
                 setNuevoLugarBolo(''); setNuevoTituloBolo(''); setNuevaFechaBolo('');
+                setNuevoBoloEsFerias(false); setNuevaFechaFinBolo('');
                 setNuevaHoraInicioBolo(''); setNuevaHoraFinBolo('');
                 setNuevoPresupuestoBolo(''); setNuevoConFacturaBolo(false);
                 setNuevoRepertorioEnsayo('');
@@ -6405,7 +6409,7 @@ const eliminarVacaciones = async (vacacionId) => {
                 <div className="grid grid-cols-3 gap-1.5 p-1 bg-black rounded-xl border border-zinc-800">
                   <button
                     type="button"
-                    onClick={() => setTipoCreacionEvento('confirmado')}
+                    onClick={() => { setTipoCreacionEvento('confirmado'); setNuevoBoloEsFerias(false); setNuevaFechaFinBolo(''); }}
                     className={`py-1.5 rounded-lg text-[11px] font-black transition ${
                       tipoCreacionEvento === 'confirmado' ? 'bg-green-500 text-black' : 'text-zinc-400'
                     }`}
@@ -6423,7 +6427,7 @@ const eliminarVacaciones = async (vacacionId) => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setTipoCreacionEvento('ensayo')}
+                    onClick={() => { setTipoCreacionEvento('ensayo'); setNuevoBoloEsFerias(false); setNuevaFechaFinBolo(''); }}
                     className={`py-1.5 rounded-lg text-[11px] font-black transition ${
                       tipoCreacionEvento === 'ensayo' ? 'bg-cyan-400 text-black' : 'text-zinc-400'
                     }`}
@@ -6452,9 +6456,25 @@ const eliminarVacaciones = async (vacacionId) => {
                 )}
 
                 <div>
-                  <label className="text-[11px] font-bold text-zinc-400 block mb-1">Día (Fecha):</label>
-                  <input type="date" value={nuevaFechaBolo} onChange={e => setNuevaFechaBolo(e.target.value)} className="w-full bg-black border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white" required />
+                  <label className="text-[11px] font-bold text-zinc-400 block mb-1">{tipoCreacionEvento === 'presupuestado' && nuevoBoloEsFerias ? 'Fecha de inicio:' : 'Día (Fecha):'}</label>
+                  <input type="date" value={nuevaFechaBolo} onChange={e => { setNuevaFechaBolo(e.target.value); if (nuevaFechaFinBolo && nuevaFechaFinBolo < e.target.value) setNuevaFechaFinBolo(e.target.value); }} className="w-full bg-black border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white" required />
                 </div>
+                {tipoCreacionEvento === 'presupuestado' && (
+                  <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-3 space-y-2">
+                    <label className="text-xs font-black text-amber-300 block">¿Ferias?</label>
+                    <p className="text-[10px] text-zinc-400">Actívalo si el presupuesto corresponde a unas fiestas de varios días.</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button type="button" onClick={() => { setNuevoBoloEsFerias(false); setNuevaFechaFinBolo(''); }} className={`rounded-lg py-2 text-xs font-black ${!nuevoBoloEsFerias ? 'bg-zinc-200 text-black' : 'bg-zinc-800 text-zinc-400'}`}>No</button>
+                      <button type="button" onClick={() => { setNuevoBoloEsFerias(true); setNuevaFechaFinBolo(nuevaFechaFinBolo || nuevaFechaBolo); }} className={`rounded-lg py-2 text-xs font-black ${nuevoBoloEsFerias ? 'bg-amber-400 text-black' : 'bg-zinc-800 text-zinc-400'}`}>Sí</button>
+                    </div>
+                    {nuevoBoloEsFerias && (
+                      <div>
+                        <label className="text-[11px] font-bold text-amber-300 block mb-1">Fecha de fin:</label>
+                        <input type="date" min={nuevaFechaBolo || undefined} value={nuevaFechaFinBolo} onChange={e => setNuevaFechaFinBolo(e.target.value)} className="w-full bg-black border border-amber-500/30 rounded-xl px-3 py-2 text-xs text-white" required />
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <div className="grid grid-cols-2 gap-2 pt-1 border-t border-zinc-800">
                   <div className={tipoCreacionEvento === 'ensayo' ? 'col-span-2' : ''}>
