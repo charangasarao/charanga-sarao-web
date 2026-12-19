@@ -1360,17 +1360,20 @@ export default function CharangaSaraoApp() {
     setPropuestasEnsayo(nuevas); setShowModalPropuestaEnsayo(false); setTituloPropuestaEnsayo(''); setFechasPropuestaEnsayo('');
     await enviarNotificacionAUsuarios({ titulo: 'Nueva propuesta de ensayo', mensaje: 'Ya puedes votar por las fechas propuestas para el ensayo.' });
   };
-  const votarPropuestaEnsayo = async (propuestaId, fecha) => {
+  const OPCION_NO_PUEDO_NINGUN_DIA = '__no_puedo_ningun_dia__';
+  const votarPropuestaEnsayo = async (propuestaId, opcion) => {
     if (!usuarioActual?.id) return;
     const nuevas = propuestasEnsayo.map(p => {
       if (String(p.id) !== String(propuestaId) || p.estado !== 'pendiente') return p;
       const votos = { ...(p.votos || {}) };
-      const actuales = Array.isArray(votos[String(usuarioActual.id)])
-        ? votos[String(usuarioActual.id)]
-        : (votos[String(usuarioActual.id)] ? [votos[String(usuarioActual.id)]] : []);
-      votos[String(usuarioActual.id)] = actuales.includes(fecha)
-        ? actuales.filter(f => f !== fecha)
-        : [...actuales, fecha];
+      const idUsuario = String(usuarioActual.id);
+      const actuales = Array.isArray(votos[idUsuario]) ? votos[idUsuario] : (votos[idUsuario] ? [votos[idUsuario]] : []);
+      if (opcion === OPCION_NO_PUEDO_NINGUN_DIA) {
+        votos[idUsuario] = actuales.includes(opcion) ? [] : [opcion];
+      } else {
+        const fechasElegidas = actuales.filter(f => f !== OPCION_NO_PUEDO_NINGUN_DIA);
+        votos[idUsuario] = fechasElegidas.includes(opcion) ? fechasElegidas.filter(f => f !== opcion) : [...fechasElegidas, opcion];
+      }
       return { ...p, votos };
     });
     if (await guardarPropuestasEnsayoEnNube(nuevas)) setPropuestasEnsayo(nuevas);
@@ -2530,16 +2533,23 @@ const eliminarVacaciones = async (vacacionId) => {
         !(b.desconvocados || []).map(String).includes(String(miembroParaEncuesta?.id))
       );
 
+  const propuestasEnsayoPendientesUsuario = propuestasEnsayo.filter(p => {
+    if (p.estado !== 'pendiente') return false;
+    const votoGuardado = p.votos?.[String(miembroParaEncuesta?.id || '')];
+    const respuestas = Array.isArray(votoGuardado) ? votoGuardado : (votoGuardado ? [votoGuardado] : []);
+    return !respuestas.includes('__no_puedo_ningun_dia__') && !p.fechas.every(fecha => respuestas.includes(fecha));
+  });
+
   useEffect(() => {
     if (!autenticado || !cargado || !usuarioActual?.id || pestañaActiva !== 'landing') return;
     const idUsuario = String(usuarioActual.id);
     if (encuestaEvaluadaUsuarioId === idUsuario) return;
 
     setEncuestaEvaluadaUsuarioId(idUsuario);
-    if (bolosSinDisponibilidad.length > 0 || bolosPresupuestadosPendientesAviso.length > 0) {
+    if (bolosSinDisponibilidad.length > 0 || bolosPresupuestadosPendientesAviso.length > 0 || propuestasEnsayoPendientesUsuario.length > 0) {
       setMostrarEncuestaDisponibilidad(true);
     }
-  }, [autenticado, cargado, usuarioActual, pestañaActiva, encuestaEvaluadaUsuarioId, bolosSinDisponibilidad, bolosPresupuestadosPendientesAviso]);
+  }, [autenticado, cargado, usuarioActual, pestañaActiva, encuestaEvaluadaUsuarioId, bolosSinDisponibilidad, bolosPresupuestadosPendientesAviso, propuestasEnsayoPendientesUsuario]);
 
   const exportarEstadisticasExcel = () => {
     let csvContent = "data:text/csv;charset=utf-8,Músico;Instrumentos;Cuerda;Puede;En duda;No puede;Total Bolos;Porcentaje (%);Total Facturado (€)\n";
@@ -2808,7 +2818,7 @@ const eliminarVacaciones = async (vacacionId) => {
     <div className="min-h-screen bg-black text-slate-100 font-sans pb-32 selection:bg-green-500 selection:text-black">
       <PushNotifications user={usuarioActual} />
 
-      {mostrarEncuestaDisponibilidad && pestañaActiva === 'landing' && (bolosSinDisponibilidad.length > 0 || bolosPresupuestadosPendientesAviso.length > 0) && (
+      {mostrarEncuestaDisponibilidad && pestañaActiva === 'landing' && (bolosSinDisponibilidad.length > 0 || bolosPresupuestadosPendientesAviso.length > 0 || propuestasEnsayoPendientesUsuario.length > 0) && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="encuesta-disponibilidad-titulo">
           <div className="w-full max-w-xl overflow-hidden rounded-3xl border border-emerald-400/30 bg-zinc-950 shadow-2xl shadow-emerald-950/40">
             <div className="border-b border-white/10 bg-gradient-to-r from-emerald-500/15 to-transparent p-5 sm:p-6">
@@ -2848,6 +2858,28 @@ const eliminarVacaciones = async (vacacionId) => {
                   </div>
                 </section>
               ))}
+              {propuestasEnsayoPendientesUsuario.length > 0 && (
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between gap-2 border-b border-violet-400/20 pb-2">
+                    <div><p className="text-[10px] font-black uppercase tracking-[0.18em] text-violet-300">Encuestas de ensayos pendientes</p><p className="mt-1 text-[11px] text-zinc-400">Responde todas las fechas posibles o selecciona «No puedo ningún día».</p></div>
+                    <span className="shrink-0 rounded-full border border-violet-400/30 bg-violet-400/10 px-2.5 py-1 text-[10px] font-black text-violet-200">{propuestasEnsayoPendientesUsuario.length}</span>
+                  </div>
+                  {propuestasEnsayoPendientesUsuario.map(propuesta => {
+                    const guardado = propuesta.votos?.[String(usuarioActual?.id || '')];
+                    const miVoto = Array.isArray(guardado) ? guardado : (guardado ? [guardado] : []);
+                    const noPuedo = miVoto.includes(OPCION_NO_PUEDO_NINGUN_DIA);
+                    return <article key={propuesta.id} className="rounded-2xl border border-violet-400/30 bg-violet-500/[0.07] p-4">
+                      <h3 className="text-xl text-white" style={{ fontFamily: "'Bangers', cursive, sans-serif" }}>{propuesta.titulo}</h3>
+                      <p className="mt-1 text-[11px] text-zinc-400">Puedes elegir varios días.</p>
+                      <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">{propuesta.fechas.map(fecha => {
+                        const seleccionada = miVoto.includes(fecha);
+                        return <button key={fecha} type="button" onClick={() => void votarPropuestaEnsayo(propuesta.id, fecha)} className={`rounded-xl border p-3 text-left text-xs font-bold transition ${seleccionada ? 'bg-violet-500/20 border-violet-400 text-violet-200' : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-violet-400/60'}`}>{new Date(`${fecha}T12:00:00`).toLocaleDateString('es-ES',{weekday:'long',day:'2-digit',month:'long',year:'numeric'})}{seleccionada ? ' ✓' : ''}</button>;
+                      })}</div>
+                      <button type="button" onClick={() => void votarPropuestaEnsayo(propuesta.id, OPCION_NO_PUEDO_NINGUN_DIA)} className={`mt-2 w-full rounded-xl border p-3 text-xs font-black transition ${noPuedo ? 'bg-rose-500/20 border-rose-400 text-rose-200' : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-rose-400/60'}`}>{noPuedo ? '✓ No puedo ningún día (seleccionado)' : '🔴 No puedo ningún día'}</button>
+                    </article>;
+                  })}
+                </section>
+              )}
               {bolosPresupuestadosPendientesAviso.length > 0 && (
                 <section className="space-y-3">
                   <div className="flex items-center justify-between gap-2 border-b border-amber-400/20 pb-2">
@@ -3378,7 +3410,8 @@ const eliminarVacaciones = async (vacacionId) => {
                     const votos = propuesta.votos || {};
                     const fechasDeVoto = valor => Array.isArray(valor) ? valor : (valor ? [valor] : []);
                     const conteo = propuesta.fechas.map(fecha => ({fecha,total:Object.values(votos).filter(v=>fechasDeVoto(v).includes(fecha)).length})).sort((a,b)=>b.total-a.total);
-                    const miVoto = fechasDeVoto(votos[String(usuarioActual?.id || '')]);
+                    const miVoto = fechasDeVoto(votos[String(usuarioActual?.id || '')]).filter(v => v !== OPCION_NO_PUEDO_NINGUN_DIA);
+                    const noPuedoNingunDia = fechasDeVoto(votos[String(usuarioActual?.id || '')]).includes(OPCION_NO_PUEDO_NINGUN_DIA);
                     const nombresVotantes = fecha => Object.entries(votos)
                       .filter(([,valor]) => fechasDeVoto(valor).includes(fecha))
                       .map(([id]) => miembros.find(m => String(m.id) === String(id))?.nombre || (String(id) === String(usuarioActual?.id) ? usuarioActual?.nombre : 'Músico'))
@@ -3394,7 +3427,8 @@ const eliminarVacaciones = async (vacacionId) => {
                           <span className="text-[11px] text-left font-medium text-zinc-400">{votantes.length ? `Responden: ${votantes.join(', ')}` : 'Nadie ha elegido esta fecha todavía'}</span>
                         </button>;
                       })}</div>
-                      <p className="text-[11px] text-zinc-500">Puedes marcar varias fechas y desmarcarlas tocándolas de nuevo. Respondientes: {Object.keys(votos).filter(id=>fechasDeVoto(votos[id]).length>0).length}.</p>
+                      <button type="button" disabled={propuesta.estado !== 'pendiente'} onClick={() => votarPropuestaEnsayo(propuesta.id, OPCION_NO_PUEDO_NINGUN_DIA)} className={`w-full rounded-xl border p-3 text-left text-sm font-bold transition ${noPuedoNingunDia ? 'bg-rose-500/20 border-rose-400 text-rose-200' : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-rose-400/60'} disabled:opacity-70`}>{noPuedoNingunDia ? '✓ No puedo ningún día (seleccionado)' : '🔴 No puedo ningún día'}</button>
+                      <p className="text-[11px] text-zinc-500">Puedes marcar varias fechas o indicar que no puedes ningún día. Respondientes: {Object.keys(votos).filter(id=>fechasDeVoto(votos[id]).length>0).length}.</p>
                       {esAdmin && propuesta.estado === 'pendiente' && <div className="border-t border-zinc-800 pt-3 space-y-2"><p className="text-xs font-black text-emerald-300">Elegir fecha definitiva y completar el ensayo</p>
                         <select value={datos.fecha||''} onChange={e=>setDatosFinalesPropuesta(prev=>({...prev,[String(propuesta.id)]:{...datos,fecha:e.target.value}}))} className="w-full bg-black border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-white"><option value="">Selecciona fecha ganadora</option>{propuesta.fechas.map(f=><option key={f} value={f}>{f} · {conteo.find(c=>c.fecha===f)?.total||0} votos</option>)}</select>
                         <input value={datos.lugar||''} onChange={e=>setDatosFinalesPropuesta(prev=>({...prev,[String(propuesta.id)]:{...datos,lugar:e.target.value}}))} placeholder="Lugar del ensayo" className="w-full bg-black border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-white"/>
