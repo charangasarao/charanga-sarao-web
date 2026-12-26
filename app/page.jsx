@@ -167,6 +167,7 @@ const CATALOGO_EXTRAS_POR_CUERDA = [
   { cuerda: 'Trompetas', charanga: 'Jarra', nombres: ['Pablo Jarra', 'Urko Jarra', 'Guille Jarra'] },
   { cuerda: 'Trompetas', charanga: 'Juerga', nombres: ['Xumy Juerga'] },
   { cuerda: 'Trompetas', charanga: 'Nota', nombres: ['Dani Nota', 'Barrunta Nota'] },
+  { cuerda: 'Trompetas', charanga: 'Navacerrada', nombres: ['Dani Navacerrada'] },
   { cuerda: 'Trompetas', charanga: 'Ojayo', nombres: ['Tobes Ojayo', 'Andres Ojayo'] },
   { cuerda: 'Trompetas', charanga: 'Resaka', nombres: ['Guille Resaka', 'Luisen Resaka'] },
   { cuerda: 'Trombones', charanga: 'Boqueron', nombres: ['Jorge Boqueron', 'Mario Boqueron'] },
